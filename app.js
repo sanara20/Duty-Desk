@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  if (window.__BUILD !== '35' || !window.OT || window.OT.BUILD !== '35') { /* mixed cached files: clear caches once and reload */
+  if (window.__BUILD !== '36' || !window.OT || window.OT.BUILD !== '36') { /* mixed cached files: clear caches once and reload */
     try { if (!sessionStorage.getItem('ot.heal')) { sessionStorage.setItem('ot.heal', '1');
       Promise.all([(navigator.serviceWorker ? navigator.serviceWorker.getRegistrations().then((rs) => Promise.all(rs.map((r) => r.unregister()))) : 0), (window.caches ? caches.keys().then((ks) => Promise.all(ks.map((k) => caches.delete(k)))) : 0)]).then(() => location.reload(), () => location.reload()); return; } } catch (e) {}
     const sp = document.getElementById('splash'); if (sp) sp.remove();
@@ -38,7 +38,7 @@
 
   /* ---------- helpers ---------- */
   const $ = (s, r) => (r || document).querySelector(s);
-  const APP_VER = 'v35';
+  const APP_VER = 'v36';
   const fmtL = (n) => (n % 1 ? (Math.floor(n) || '') + '½' : String(n));
   const NOTE_SI = 'මෙය අතිකාල / නිවාඩු දින දීමනා ගණනය කිරීම, වවුචර් මුද්‍රණය කර ගැනීම හා නිවාඩු සටහන් තබා ගැනීම පහසු කර ගැනීම සඳහා, මගේ පුද්ගලික භාවිතයට නිර්මාණය කළ ඇප් එකකි. කිහිප දෙනෙකුගේ ඉල්ලීම නිසා තවත් අයෙකුට භාවිතා කිරීමට පහසු වන අයුරින් සකසා ඇත. කැමති කෙනෙකුට එය භාවිතා කළ හැක. ගණනය කිරීම් සහ වවුචර් ආයතනයේ නීති රීතිවලට අනුකූලදැයි භාවිතයට පෙර ඔබම පරීක්ෂා කර ගන්න. මෙම ඇප් එක භාවිතයෙන් මතු විය හැකි කිසිදු නීතිමය හෝ මූල්‍යමය ගැටලුවකට මම වගකියන්නේ නැත; එය භාවිත කරන්නාගේම වගකීමකි.';
   const NOTE_EN = 'This app was created for my own personal use, to make overtime and holiday-duty allowance calculations and voucher preparation easier. Anyone is welcome to use it. It is not an official government application. Please check, before using it, that the calculations and vouchers comply with your own institution\'s rules. The developer accepts no responsibility for any legal or financial issues that may arise from using this app; its use is at the user\'s own responsibility.';
@@ -1346,7 +1346,15 @@
       p.innerHTML = o + '</div></div>';
     },
     dpset(el) { document.getElementById(el.dataset.id + 'D').value = el.dataset.v; const b = document.getElementById('b_' + el.dataset.id + 'D'); if (b) b.textContent = el.dataset.v; A.dpclose(); },
-    lvgrp(el) { view.gpDays = el.dataset.days.split(',').map((x) => x.split(':')); A.lvgrpshow(); },
+    lvgrp(el) {
+      view.gpDays = el.dataset.days.split(',').map((x) => x.split(':'));
+      if (view.gpDays.every(([d]) => !lvTypeOf(d))) { A.lvgrpshow(); return; }
+      const p = document.createElement('div'); p.id = 'lockq';
+      p.style.cssText = 'position:fixed;inset:0;z-index:90;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:14px';
+      p.innerHTML = '<div style="background:var(--card);color:var(--ink);border-radius:18px;padding:16px;width:100%;max-width:340px"><p style="margin:0 0 12px">' + lg('මේ නිවාඩුවේ වර්ගය වෙනස් කරන්න අවශ්‍යද?', 'Do you want to change the type of this leave?') + '</p><div class="row" style="gap:8px"><button class="btn gold" style="flex:1" data-a="lvgrpyes">Yes</button><button class="btn alt" style="flex:1" data-a="lockclose">No</button></div></div>';
+      document.body.appendChild(p);
+    },
+    lvgrpyes() { const p = document.getElementById('lockq'); if (p) p.remove(); A.lvgrpshow(); },
     lvgrpshow() {
       const L = LV(), days = view.gpDays || [], md = (d) => d.slice(5).replace('-', '.');
       const av = lieuList();
