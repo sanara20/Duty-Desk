@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  if (window.__BUILD !== '33' || !window.OT || window.OT.BUILD !== '33') { /* mixed cached files: clear caches once and reload */
+  if (window.__BUILD !== '35' || !window.OT || window.OT.BUILD !== '35') { /* mixed cached files: clear caches once and reload */
     try { if (!sessionStorage.getItem('ot.heal')) { sessionStorage.setItem('ot.heal', '1');
       Promise.all([(navigator.serviceWorker ? navigator.serviceWorker.getRegistrations().then((rs) => Promise.all(rs.map((r) => r.unregister()))) : 0), (window.caches ? caches.keys().then((ks) => Promise.all(ks.map((k) => caches.delete(k)))) : 0)]).then(() => location.reload(), () => location.reload()); return; } } catch (e) {}
     const sp = document.getElementById('splash'); if (sp) sp.remove();
@@ -38,7 +38,7 @@
 
   /* ---------- helpers ---------- */
   const $ = (s, r) => (r || document).querySelector(s);
-  const APP_VER = 'v33';
+  const APP_VER = 'v35';
   const fmtL = (n) => (n % 1 ? (Math.floor(n) || '') + '½' : String(n));
   const NOTE_SI = 'මෙය අතිකාල / නිවාඩු දින දීමනා ගණනය කිරීම, වවුචර් මුද්‍රණය කර ගැනීම හා නිවාඩු සටහන් තබා ගැනීම පහසු කර ගැනීම සඳහා, මගේ පුද්ගලික භාවිතයට නිර්මාණය කළ ඇප් එකකි. කිහිප දෙනෙකුගේ ඉල්ලීම නිසා තවත් අයෙකුට භාවිතා කිරීමට පහසු වන අයුරින් සකසා ඇත. කැමති කෙනෙකුට එය භාවිතා කළ හැක. ගණනය කිරීම් සහ වවුචර් ආයතනයේ නීති රීතිවලට අනුකූලදැයි භාවිතයට පෙර ඔබම පරීක්ෂා කර ගන්න. මෙම ඇප් එක භාවිතයෙන් මතු විය හැකි කිසිදු නීතිමය හෝ මූල්‍යමය ගැටලුවකට මම වගකියන්නේ නැත; එය භාවිත කරන්නාගේම වගකීමකි.';
   const NOTE_EN = 'This app was created for my own personal use, to make overtime and holiday-duty allowance calculations and voucher preparation easier. Anyone is welcome to use it. It is not an official government application. Please check, before using it, that the calculations and vouchers comply with your own institution\'s rules. The developer accepts no responsibility for any legal or financial issues that may arise from using this app; its use is at the user\'s own responsibility.';
@@ -244,6 +244,7 @@
       const r = row.res;
       const cls = row.type !== 'weekday' ? ' hol' : '';
       let mid = '<span class="mute">සටහනක් නෑ</span>', right = '';
+      { const lg0 = !row.entry && lvLogOf(row.date); const it0 = lg0 && logDays(lg0).find((q) => q.d === row.date); if (it0) mid = '<span class="chip mu">නිවාඩු – ' + (LVN[lvTypeOf(row.date)] || 'වර්ගය ?') + ' ' + fmtL(it0.amt) + '</span><br><span class="mute">SETTINGS හි ඇතුළත් කළ නිවාඩුවකි</span>'; }
       if (r.kind === 'worked' && r.valid) {
         mid = hm(row.entry.in) + ' → ' + hm(row.entry.out) + (row.entry.overnight ? ' <span class="chip mu">ඊළඟ දවසේ</span>' : '');
         right = (r.ot > 0 ? '<b style="color:var(--ok)">' + dur(r.ot) + '</b>' : '<span class="mute">OT නෑ</span>') + (r.allowance ? '<br><span class="chip ok">දීමනා</span>' : '') + (r.splitNext ? '<br><span class="mute">00:00 න් පසු ' + dur(r.splitNext) + ' → ඊළඟ මාසයට</span>' : '');
@@ -272,7 +273,10 @@
     const rowsOf = (f) => sm.rows.filter(f);
     const shortR = rowsOf((x) => x.res.leave === 'short');
     const lateR = rowsOf((x) => x.res.uncovered).slice(0, sm.lateFreeCap);
-    const takenR = rowsOf((x) => x.res.kind === 'leave' || x.res.leave === 'half');
+    const lgR = [];
+    sm.rows.forEach((x) => { if (x.entry) return; const g = lvLogOf(x.date), it = g && logDays(g).find((q) => q.d === x.date); if (it) lgR.push({ date: x.date, res: { kind: it.amt === 1 ? 'leave' : 'half' } }); });
+    const lgDays = lgR.reduce((q, x) => q + (x.res.kind === 'leave' ? 1 : 0.5), 0);
+    const takenR = rowsOf((x) => x.res.kind === 'leave' || x.res.leave === 'half').concat(lgR).sort((a, b) => (a.date < b.date ? -1 : 1));
     const offR = rowsOf((x) => x.res.kind === 'off');
     const takenGrp = ['c', 'v', 'o', 'l', ''].map((k) => { const rs = takenR.filter((x) => lvTypeOf(x.date) === k); return rs.length ? '<div style="grid-column:1/-1;margin:0 0 4px"><small><b>' + (LVN[k] || 'වර්ගය තෝරා නැත') + '</b></small><br><small style="color:var(--acc,#b7791f);font-weight:600">' + rs.map((x) => dayNum(x.date) + (x.res.kind === 'leave' ? '' : ' (½)') + (k === 'l' && LV().lieu[x.date] ? ' [' + LV().lieu[x.date].slice(5).replace('-', '.') + ']' : '')).join(', ') + '</small></div>' : ''; }).join('');
     const lb2 = (a, rs) => '<span>' + a + dl(rs) + '</span>';
@@ -301,7 +305,7 @@
       '<div class="card"><h2>නිවාඩු සාරාංශය</h2><div class="tot">' +
       lb2('කෙටි නිවාඩු' + (sm.midShort ? ' <small>(රාජකාරි මැද ' + sm.midShort + ')</small>' : ''), shortR) + '<b>' + sm.shortLeaves + '</b>' +
       lb2('ආවරණය නොකළ ප්‍රමාද (සහන)', lateR) + '<b>' + Math.min(sm.lateUncovered, sm.lateFreeCap) + '</b>' +
-      '<span>ලබාගත් නිවාඩු</span><b>' + fmtL(sm.leaveDays + sm.halfDays / 2) + '</b>' + takenGrp +
+      '<span>ලබාගත් නිවාඩු</span><b>' + fmtL(sm.leaveDays + sm.halfDays / 2 + lgDays) + '</b>' + takenGrp +
       lb2('ලබාගත් OFF / PH', offR) + '<b>' + sm.offDays + '</b></div>' +
       '<button class="btn alt block" style="margin-top:10px" data-a="lvopen">📅 අවුරුද්දේ නිවාඩු</button></div>';
     const ms = view.ms || 'sum';
@@ -489,6 +493,7 @@
     const out = []; let g = 0;
     for (let d = a; d <= b && g++ < 400; d = OT.addDays(d, 1)) {
       if (DB.entries[d]) continue;
+      { const lg1 = lvLogOf(d); if (lg1 && logDays(lg1).some((q) => q.d === d)) continue; }
       const pv = DB.entries[OT.addDays(d, -1)]; if (pv && pv.status === 'worked' && pv.overnight) continue;
       out.push(d);
     }
@@ -546,7 +551,7 @@
         if (amt) items.push({ d: r.date, amt, t: lvTypeOf(r.date), side: (logInfo[r.date] || {}).side || '', auto: true, late: !!r.res.lateHalf, lieu: L.lieu[r.date] || '' });
       });
     }
-    Object.keys(logInfo).forEach((d) => { if (d.slice(0, 4) === String(Y) && !DB.entries[d]) items.push({ d, amt: logInfo[d].amt, t: logInfo[d].t, side: logInfo[d].side, auto: false, lieu: '' }); });
+    Object.keys(logInfo).forEach((d) => { if (d.slice(0, 4) === String(Y) && !DB.entries[d]) items.push({ d, amt: logInfo[d].amt, t: lvTypeOf(d), side: logInfo[d].side, auto: false, lieu: L.lieu[d] || '' }); });
     items.sort((a, b) => (a.d < b.d ? -1 : 1));
     return items;
   }
@@ -600,9 +605,9 @@
     let t = '<table style="border-collapse:collapse;width:100%;table-layout:fixed"><thead><tr style="background:var(--card)"><th style="' + cell + '" colspan="2">දිනය</th><th style="' + cell + ';width:15%" rowspan="2">අනියම්</th><th style="' + cell + ';width:15%" rowspan="2">විවේක</th><th style="' + cell + ';width:15%" rowspan="2">වෙනත්</th><th style="' + cell + ';width:25%" rowspan="2">විස්තරය</th></tr><tr style="background:var(--card)"><th style="' + cell + '">සිට</th><th style="' + cell + '">දක්වා</th></tr></thead><tbody>';
     grp.forEach((g) => {
       const n = g.items.reduce((s, x) => s + x.amt, 0), f = g.items[0], desc = [];
-      if (g.et === 'o') desc.push('D/L'); else if (g.et === 'l') desc.push('L/L' + (f.lieu ? ' (' + f.lieu.replace(/-/g, '.') + ')' : '')); else if (g.et === '?') desc.push('වර්ගය ?');
+      if (g.et === 'o') desc.push('D/L'); else if (g.et === 'l') desc.push('L/L' + (f.lieu ? ' (' + f.lieu.replace(/-/g, '.') + ')' : '')); else if (g.et === '?') desc.push(fmtL(n) + ' - වර්ගය ?');
       if (g.items.some((x) => x.late)) desc.push('ප්‍රමාද');
-      t += '<tr><td style="' + cell + '">' + md(f.d) + '</td><td style="' + cell + '">' + (g.items.length > 1 ? md(g.last.d) : '') + '</td><td style="' + cell + '">' + (g.et === 'c' ? fmtL(n) : '') + '</td><td style="' + cell + '">' + (g.et === 'v' ? fmtL(n) : '') + '</td><td style="' + cell + '">' + (g.et === 'o' || g.et === 'l' ? fmtL(n) : '') + '</td><td style="' + cell + ';text-align:left;font-size:11px">' + desc.join(' · ') + '</td></tr>';
+      t += '<tr data-a="lvgrp" data-days="' + g.items.map((x) => x.d + ':' + x.amt).join(',') + '" style="cursor:pointer"><td style="' + cell + '">' + md(f.d) + '</td><td style="' + cell + '">' + (g.items.length > 1 ? md(g.last.d) : '') + '</td><td style="' + cell + '">' + (g.et === 'c' ? fmtL(n) : '') + '</td><td style="' + cell + '">' + (g.et === 'v' ? fmtL(n) : '') + '</td><td style="' + cell + '">' + (g.et === 'o' || g.et === 'l' ? fmtL(n) : '') + '</td><td style="' + cell + ';text-align:left;font-size:11px">' + desc.join(' · ') + '</td></tr>';
     });
     if (!grp.length) t += '<tr><td style="' + cell + '" colspan="6">නිවාඩු සටහන් නැත.</td></tr>';
     t += '<tr><td style="' + cell + ';font-weight:700" colspan="2">එකතුව</td><td style="' + cell + ';color:#dc2626;font-weight:700">' + (fmtL(k.c) || '0') + '</td><td style="' + cell + ';color:#dc2626;font-weight:700">' + (fmtL(k.v) || '0') + '</td><td style="' + cell + '">' + (fmtL(k.o) || '0') + '</td><td style="' + cell + '"></td></tr>' +
@@ -610,7 +615,7 @@
     return '<div class="row sb" style="margin-bottom:10px;gap:6px"><span></span><div class="row" style="gap:8px;align-items:center"><button class="btn alt sm" data-a="lvypg" data-d="-1">‹</button><b style="font-size:17px">' + Y + '</b><button class="btn alt sm" data-a="lvypg" data-d="1">›</button></div></div>' + t +
       (k.spill ? '<p class="mute" style="margin:8px 0 0">අනියම් 21 ඉක්මවූ ' + fmtL(k.spill) + ' විවේකයෙන් අඩු කර ඇත.</p>' : '') +
       (k.vLeft < 0 ? '<p class="mute" style="margin:8px 0 0">' + (k.prevLeft ? 'පෙර වර්ෂවල ඉතිරි විවේක: ' + fmtL(k.prevLeft) + '.' : 'පෙර වර්ෂවල ඉතිරි විවේක ඇත්නම් SETTINGS → නිවාඩු හි ඇතුළත් කරන්න.') + '</p>' : '') +
-      '<p class="mute" style="margin:8px 0 0">D/L = රාජකාරි නිවාඩු · L/L = හිලව් නිවාඩු</p>';
+      '<p class="mute" style="margin:8px 0 0">D/L = රාජකාරි නිවාඩු · L/L = හිලව් නිවාඩු</p><p class="mute" style="margin:4px 0 0">👆 පේළියක් ඔබලා ඒ නිවාඩුවේ දවස් වල වර්ගය වෙනස් කරන්න.</p>';
   }
   function lieuList() {
     const L = LV(), H0 = H(), today = todayStr(), since = L.lieuSince || today, out = [];
@@ -697,7 +702,7 @@
         '<p class="mute" style="margin-bottom:0">Google Chrome එකේ දත්ත මැකුවොත් ඇප් එකේ දත්ත නැති වේ, ඒ නිසා දින 03කට වතාවක්වත් BACKUP එකක් ගන්න.</p></div>';
       h += '<!--OUT-->';
       h += '<div class="card" style="text-align:center;margin-top:12px"><div style="display:flex;justify-content:center;margin-bottom:10px">' + nrLogo(72) + '</div>' +
-        '<button class="btn block" data-a="aboutapp">About App</button><div id="aboutAppBox" style="display:none;margin:10px 0;text-align:left"><div style="font-weight:700">Duty Desk · Version 1.0</div><div class="mute" style="font-size:12px">අතිකාල · දීමනා · නිවාඩු</div><div class="mute" style="margin-top:6px;line-height:1.6">' + lg(NOTE_SI, NOTE_EN) + '<div style="font-weight:700;margin-top:14px;text-align:center">Made by Nalin Ranasinghe</div><div class="mute" style="font-size:11px;text-align:center">with Claude.ai</div></div></div>';
+        '<button class="btn block" data-a="aboutapp">About App</button><div id="aboutAppBox" style="display:none;margin:10px 0;text-align:left"><div style="font-weight:700">Duty Desk · Version 2.0</div><div class="mute" style="font-size:12px">අතිකාල · දීමනා · නිවාඩු</div><div class="mute" style="margin-top:6px;line-height:1.6">' + lg(NOTE_SI, NOTE_EN) + '<div style="font-weight:700;margin-top:14px;text-align:center">Made by Nalin Ranasinghe</div><div class="mute" style="font-size:11px;text-align:center">with Claude.ai</div></div></div>';
     }
     return h;
   }
@@ -1341,6 +1346,17 @@
       p.innerHTML = o + '</div></div>';
     },
     dpset(el) { document.getElementById(el.dataset.id + 'D').value = el.dataset.v; const b = document.getElementById('b_' + el.dataset.id + 'D'); if (b) b.textContent = el.dataset.v; A.dpclose(); },
+    lvgrp(el) { view.gpDays = el.dataset.days.split(',').map((x) => x.split(':')); A.lvgrpshow(); },
+    lvgrpshow() {
+      const L = LV(), days = view.gpDays || [], md = (d) => d.slice(5).replace('-', '.');
+      const av = lieuList();
+      const rows = days.map(([d, a]) => { const t = lvTypeOf(d); let h = '<div style="padding:8px 0;border-top:1px solid var(--line)"><div class="row sb" style="gap:8px;align-items:center"><span><b>' + md(d) + '</b> · ' + fmtL(+a) + '</span>' + lvSel(d, t, 'width:130px').replace('<select data-c="lvtype"', '<select data-gp="1" data-c="lvtype"') + '</div>';
+        if (t === 'l') { const o = av.filter((x) => (!x.used && !x.expired) || x.used === d); h += '<div style="margin-top:6px">' + (o.length ? '<select data-gp="1" data-c="lvlieu" data-d="' + d + '" style="width:100%"><option value="">— සේවය කළ දිනය තෝරන්න —</option>' + o.map((x) => '<option value="' + x.d + '"' + (L.lieu[d] === x.d ? ' selected' : '') + '>' + x.d.replace(/-/g, '.') + ' ' + esc(x.kind) + '</option>').join('') + '</select>' : '<span class="mute">ඉතිරි කරගත් දින නෑ.</span>') + '</div>'; }
+        return h + '</div>'; }).join('');
+      let p = document.getElementById('gpop'); if (!p) { p = document.createElement('div'); p.id = 'gpop'; p.style.cssText = 'position:fixed;inset:0;z-index:85;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:14px'; document.body.appendChild(p); }
+      p.innerHTML = '<div style="background:var(--card);color:var(--ink);border-radius:18px;padding:14px;width:100%;max-width:360px;max-height:88vh;overflow:auto"><b>නිවාඩු වර්ගය වෙනස් කරන්න</b>' + (days.length > 1 ? '<div class="row sb" style="gap:8px;align-items:center;margin:10px 0 4px"><span>සියල්ලටම</span><select data-c="lvgrpall" style="width:130px"><option value="">— තෝරන්න —</option>' + ['c', 'v', 'o', 'l'].map((k) => '<option value="' + k + '">' + LVN[k] + '</option>').join('') + '</select></div>' : '') + rows + '<button class="btn gold block" style="margin-top:12px" data-a="lvgrpclose">CLOSE</button></div>';
+    },
+    lvgrpclose() { const p = document.getElementById('gpop'); if (p) p.remove(); },
     dpclose() { const p = document.getElementById('dpop'); if (p) p.remove(); },
     hstab(el) { view.hs = el.dataset.s; render(); window.scrollTo(0, 0); },
     mstab(el) { view.ms = el.dataset.s; render(); window.scrollTo(0, 0); },
@@ -1622,8 +1638,9 @@
       view.dirty = true; save();
     } else if (c === 'lim') { DB.settings.limits[+el.dataset.i][el.dataset.f] = el.value; view.dirty = true; save(); }
     else if (c === 'spot' || c === 'splv') { const e = DB.entries[el.dataset.d]; if (e) { const k = c === 'spot' ? 'otTo' : 'lvOverride'; if (el.value) e[k] = el.value; else delete e[k]; save(); render(); spPopup(true); } }
-    else if (c === 'lvtype') { const L = LV(), d = el.dataset.d, x = L.log.find((q) => q.from === d); if (x && el.dataset.log) { x.t = el.value; view.dirty = true; } else if (el.value) L.types[d] = el.value; else delete L.types[d]; if (el.value !== 'l') delete L.lieu[d]; save(); if (el.dataset.sh) renderSheet(); else render(); }
-    else if (c === 'lvlieu') { const L = LV(); if (el.value) L.lieu[el.dataset.d] = el.value; else delete L.lieu[el.dataset.d]; save(); if (el.dataset.sh) renderSheet(); }
+    else if (c === 'lvtype') { const L = LV(), d = el.dataset.d, x = L.log.find((q) => q.from === d); if (x && el.dataset.log) { x.t = el.value; view.dirty = true; } else if (el.value) L.types[d] = el.value; else delete L.types[d]; if (el.value !== 'l') delete L.lieu[d]; save(); if (el.dataset.sh) renderSheet(); else { render(); if (el.dataset.gp) A.lvgrpshow(); } }
+    else if (c === 'lvgrpall') { if (!el.value) return; const L = LV(); (view.gpDays || []).forEach(([d]) => { L.types[d] = el.value; if (el.value !== 'l') delete L.lieu[d]; }); save(); render(); A.lvgrpshow(); }
+    else if (c === 'lvlieu') { const L = LV(); if (el.value) L.lieu[el.dataset.d] = el.value; else delete L.lieu[el.dataset.d]; save(); if (el.dataset.sh) renderSheet(); else if (el.dataset.gp) { render(); A.lvgrpshow(); } }
     else if (c === 'lvprev') { LV().prev[+el.dataset.i][el.dataset.f] = +el.value; view.dirty = true; save(); }
     else if (c === 'rem') { DB.settings.reminderOn = el.checked; view.dirty = true; save(); scheduleNative(); }
   });
@@ -1739,7 +1756,7 @@
     ov.querySelector('#instBtn').onclick = async () => {
       let bip = deferredInstall || window.__bip;
       if (!bip) { await new Promise((r) => setTimeout(r, 1500)); bip = deferredInstall || window.__bip; }
-      if (bip) { bip.prompt(); let r = null; try { r = await bip.userChoice; } catch (e) {} deferredInstall = window.__bip = null; if (r && r.outcome === 'accepted') { ov.innerHTML = '<div style="font-size:42px">⏳</div><div style="font-size:19px;font-weight:700;max-width:320px;line-height:1.6">' + lg('ඇප් එක Install වෙමින් පවතී… කරුණාකර රැඳී සිටින්න.', 'Installing the app… please wait.') + '</div><div style="opacity:.85;font-size:15px;max-width:310px;line-height:1.6">' + lg('Install අවසන් වූ පසු මෙතනින් දැනුම් දෙනු ඇත.', 'You will be told here when it is finished.') + '</div>'; instTimer = setTimeout(success, 25000); const bd = document.createElement('button'); bd.style.cssText = BS + 'background:transparent;color:#cbd5e1;border:1px solid #475569;font-size:15px;font-weight:400'; bd.textContent = lg('Install අවසන් නම් මෙතන ඔබන්න', 'Tap here when installing is finished'); bd.onclick = success; ov.appendChild(bd); } }
+      if (bip) { bip.prompt(); let r = null; try { r = await bip.userChoice; } catch (e) {} deferredInstall = window.__bip = null; if (r && r.outcome === 'accepted') { ov.innerHTML = '<div style="font-size:42px">⏳</div><div style="font-size:19px;font-weight:700;max-width:320px;line-height:1.6">' + lg('ඇප් එක Install වෙමින් පවතී… කරුණාකර රැඳී සිටින්න.', 'Installing the app… please wait.') + '</div><div style="opacity:.85;font-size:15px;max-width:310px;line-height:1.6">' + lg('Install අවසන් වූ පසු මෙතනින් දැනුම් දෙනු ඇත.', 'You will be told here when it is finished.') + '</div>'; instTimer = setTimeout(success, 25000); const bd = document.createElement('button'); bd.style.cssText = BS + 'background:transparent;color:#cbd5e1;border:1px solid #475569;font-size:15px;font-weight:400'; bd.textContent = lg('Install අවසන් නම් මෙතන Click කරන්න', 'Tap here when installing is finished'); bd.onclick = success; ov.appendChild(bd); } }
       else toast(lg('මේ මොහොතේ Install කළ නොහැක. "Browser එකෙන් ඉදිරියට යන්න" ඔබන්න.', 'Cannot install right now. Tap "Continue in the browser".'), true);
     };
     window.addEventListener('appinstalled', () => { if (!instTimer) instTimer = setTimeout(success, 25000); }, { once: true });
