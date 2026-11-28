@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  if (window.__BUILD !== '29' || !window.OT || window.OT.BUILD !== '29') { /* mixed cached files: clear caches once and reload */
+  if (window.__BUILD !== '31' || !window.OT || window.OT.BUILD !== '31') { /* mixed cached files: clear caches once and reload */
     try { if (!sessionStorage.getItem('ot.heal')) { sessionStorage.setItem('ot.heal', '1');
       Promise.all([(navigator.serviceWorker ? navigator.serviceWorker.getRegistrations().then((rs) => Promise.all(rs.map((r) => r.unregister()))) : 0), (window.caches ? caches.keys().then((ks) => Promise.all(ks.map((k) => caches.delete(k)))) : 0)]).then(() => location.reload(), () => location.reload()); return; } } catch (e) {}
     const sp = document.getElementById('splash'); if (sp) sp.remove();
@@ -38,7 +38,7 @@
 
   /* ---------- helpers ---------- */
   const $ = (s, r) => (r || document).querySelector(s);
-  const APP_VER = 'v29';
+  const APP_VER = 'v31';
   const fmtL = (n) => (n % 1 ? (Math.floor(n) || '') + '½' : String(n));
   const NOTE_SI = 'මෙය අතිකාල / නිවාඩු දින දීමනා ගණනය කිරීම, වවුචර් මුද්‍රණය කර ගැනීම හා නිවාඩු සටහන් තබා ගැනීම පහසු කර ගැනීම සඳහා, මගේ පුද්ගලික භාවිතයට නිර්මාණය කළ ඇප් එකකි. කිහිප දෙනෙකුගේ ඉල්ලීම නිසා තවත් අයෙකුට භාවිතා කිරීමට පහසු වන අයුරින් සකසා ඇත. කැමති කෙනෙකුට එය භාවිතා කළ හැක. ගණනය කිරීම් සහ වවුචර් ආයතනයේ නීති රීතිවලට අනුකූලදැයි භාවිතයට පෙර ඔබම පරීක්ෂා කර ගන්න. මෙම ඇප් එක භාවිතයෙන් මතු විය හැකි කිසිදු නීතිමය හෝ මූල්‍යමය ගැටලුවකට මම වගකියන්නේ නැත; එය භාවිත කරන්නාගේම වගකීමකි.';
   const NOTE_EN = 'This app was created for my own personal use, to make overtime and holiday-duty allowance calculations and voucher preparation easier. Anyone is welcome to use it. It is not an official government application. Please check, before using it, that the calculations and vouchers comply with your own institution\'s rules. The developer accepts no responsibility for any legal or financial issues that may arise from using this app; its use is at the user\'s own responsibility.';
@@ -272,7 +272,7 @@
     const lateR = rowsOf((x) => x.res.uncovered).slice(0, sm.lateFreeCap);
     const takenR = rowsOf((x) => x.res.kind === 'leave' || x.res.leave === 'half');
     const offR = rowsOf((x) => x.res.kind === 'off');
-    const takenGrp = ['c', 'v', 'o', 'l', ''].map((k) => { const rs = takenR.filter((x) => (LV().types[x.date] || '') === k); return rs.length ? '<div style="grid-column:1/-1;margin:0 0 4px"><small><b>' + (LVN[k] || 'වර්ගය තෝරා නැත') + '</b></small><br><small style="color:var(--acc,#b7791f);font-weight:600">' + rs.map((x) => dayNum(x.date) + (x.res.kind === 'leave' ? '' : ' (½)') + (k === 'l' && LV().lieu[x.date] ? ' [' + LV().lieu[x.date].slice(5).replace('-', '.') + ']' : '')).join(', ') + '</small></div>' : ''; }).join('');
+    const takenGrp = ['c', 'v', 'o', 'l', ''].map((k) => { const rs = takenR.filter((x) => lvTypeOf(x.date) === k); return rs.length ? '<div style="grid-column:1/-1;margin:0 0 4px"><small><b>' + (LVN[k] || 'වර්ගය තෝරා නැත') + '</b></small><br><small style="color:var(--acc,#b7791f);font-weight:600">' + rs.map((x) => dayNum(x.date) + (x.res.kind === 'leave' ? '' : ' (½)') + (k === 'l' && LV().lieu[x.date] ? ' [' + LV().lieu[x.date].slice(5).replace('-', '.') + ']' : '')).join(', ') + '</small></div>' : ''; }).join('');
     const lb2 = (a, rs) => '<span>' + a + dl(rs) + '</span>';
     let out = '<div class="card" id="mSum"><h2>' + monthLabel(view.month) + ' සාරාංශය</h2><div class="tot">' +
       '<span>සේවය කල දින ගණන</span><b>' + sm.workedDays + '</b>' +
@@ -501,35 +501,49 @@
   }
 
   /* ---------- leave ledger: DB.leave = { types:{date:'c'|'v'|'o'}, log:[{d,amt,t}], prev:[{y,c,v}] } ---------- */
-  const LV = () => { const L = DB.leave = DB.leave || {}; L.types = L.types || {}; L.lieu = L.lieu || {}; L.log = L.log || []; L.prev = L.prev || []; return L; };
-  function dateSel(id, val, yrs) {
+  const LV = () => { const L = DB.leave = DB.leave || {}; L.types = L.types || {}; L.lieu = L.lieu || {}; L.log = (L.log || []).map((x) => (x.from ? x : { from: x.d, to: x.d, sh: x.amt === 0.5, eh: false, t: x.t })); L.prev = L.prev || []; return L; };
+  function logDays(x) {
+    const H0 = H(), days = [];
+    for (let d = x.from; d <= x.to; d = OT.addDays(d, 1)) if (OT.dayTypeOf(d, H0) === 'weekday') days.push(d);
+    return days.map((d, i) => {
+      let amt = 1, side = '';
+      if (days.length === 1) { if (x.sh) { amt = 0.5; side = 'pm'; } else if (x.eh) { amt = 0.5; side = 'am'; } }
+      else { if (i === 0 && x.sh) { amt = 0.5; side = 'pm'; } if (i === days.length - 1 && x.eh) { amt = 0.5; side = 'am'; } }
+      return { d, amt, side, t: x.t || '' };
+    });
+  }
+  const lvLogOf = (d) => LV().log.find((x) => d >= x.from && d <= x.to);
+  const lvTypeOf = (d) => LV().types[d] || (lvLogOf(d) || {}).t || '';
+  function dateSel(id, val, yrs, opt) {
     const [y, m, d] = val.split('-').map(Number), now = new Date(), Y = now.getFullYear(), st = 'flex:1;min-width:0';
     yrs = yrs || [Y];
-    let ys = '', ms = '', ds = '';
-    yrs.forEach((i) => { ys += '<option value="' + i + '"' + (i === y ? ' selected' : '') + '>' + i + '</option>'; });
-    MONTHS_SI.forEach((n, i) => { if (yrs.length === 1 && yrs[0] === Y && i > now.getMonth()) return; ms += '<option value="' + (i + 1) + '"' + (i + 1 === m ? ' selected' : '') + '>' + n + '</option>'; });
-    for (let i = 1; i <= 31; i++) ds += '<option value="' + i + '"' + (i === d ? ' selected' : '') + '>' + i + '</option>';
-    return '<div class="row" style="gap:6px"><select id="' + id + 'Y" style="' + st + '"' + (yrs.length === 1 ? ' disabled' : '') + '>' + ys + '</select><select id="' + id + 'M" style="' + st + '">' + ms + '</select><select id="' + id + 'D" style="' + st + '">' + ds + '</select></div>';
+    const cur = yrs.length === 1 && yrs[0] === Y;
+    let ms = opt ? '<option value="" selected>— (සිට දිනයම පමණි)</option>' : '';
+    MONTHS_SI.forEach((n, i) => { if (cur && i > now.getMonth()) return; ms += '<option value="' + (i + 1) + '"' + (!opt && i + 1 === m ? ' selected' : '') + '>' + n + '</option>'; });
+    const ys = yrs.length > 1 ? '<select id="' + id + 'Y" style="width:84px">' + yrs.map((i) => '<option value="' + i + '"' + (i === y ? ' selected' : '') + '>' + i + '</option>').join('') + '</select>' : '<span style="align-self:center;font-weight:700"><input type="hidden" id="' + id + 'Y" value="' + yrs[0] + '">' + yrs[0] + '</span>';
+    return '<div class="row" style="gap:6px;align-items:center">' + ys + '<select id="' + id + 'M" style="' + st + '">' + ms + '</select><button type="button" class="tbtn" id="b_' + id + 'D" data-a="dpsel" data-id="' + id + '" style="width:64px">' + d + '</button><input type="hidden" id="' + id + 'D" value="' + d + '"></div>';
   }
   function dateVal(id) {
+    if (!document.getElementById(id + 'M').value) return '-';
     const y = +document.getElementById(id + 'Y').value, m = +document.getElementById(id + 'M').value, d = +document.getElementById(id + 'D').value;
-    const t = new Date(y, m - 1, d); if (t.getMonth() !== m - 1 || t > new Date()) return '';
+    const t = new Date(y, m - 1, d); if (!d || t.getMonth() !== m - 1 || t > new Date()) return '';
     return y + '-' + pad(m) + '-' + pad(d);
   }
   function lvInit() { const L = LV(); if (!L.lieuSince) { L.lieuSince = todayStr(); save(); } }
   const LVN = { c: 'අනියම්', v: 'විවේක', o: 'රාජකාරි', l: 'හිලව්' };
   const lvSel = (d, t, extra) => '<select data-c="lvtype" data-d="' + d + '" style="' + (extra || '') + '"><option value=""' + (t ? '' : ' selected') + '>' + (t ? '—' : 'තෝරා නැත') + '</option>' + ['c', 'v', 'o', 'l'].map((k) => '<option value="' + k + '"' + (t === k ? ' selected' : '') + '>' + LVN[k] + '</option>').join('') + '</select>';
   function leaveItems(Y) {
-    const items = [], L = LV(), H0 = H();
+    const items = [], L = LV(), H0 = H(), logInfo = {};
+    L.log.forEach((x) => logDays(x).forEach((it) => { logInfo[it.d] = it; }));
     for (let m = 1; m <= 12; m++) {
       const mk = Y + '-' + String(m).padStart(2, '0');
       if (!Object.keys(DB.entries).some((d) => d.slice(0, 7) === mk)) continue;
       OT.summarize(mk, DB.entries, DB.settings, H0).rows.forEach((r) => {
         const amt = r.res.kind === 'leave' ? 1 : (r.res.leave === 'half' ? 0.5 : 0);
-        if (amt) items.push({ d: r.date, amt, t: L.types[r.date] || '', auto: true, late: !!r.res.lateHalf, lieu: L.lieu[r.date] || '' });
+        if (amt) items.push({ d: r.date, amt, t: lvTypeOf(r.date), side: (logInfo[r.date] || {}).side || '', auto: true, late: !!r.res.lateHalf, lieu: L.lieu[r.date] || '' });
       });
     }
-    L.log.forEach((x) => { if (x.d.slice(0, 4) === String(Y) && !(DB.entries[x.d] && (DB.entries[x.d].status === 'leave'))) items.push({ d: x.d, amt: x.amt, t: x.t, auto: false, lieu: x.lieu || '' }); });
+    Object.keys(logInfo).forEach((d) => { if (d.slice(0, 4) === String(Y) && !DB.entries[d]) items.push({ d, amt: logInfo[d].amt, t: logInfo[d].t, side: logInfo[d].side, auto: false, lieu: '' }); });
     items.sort((a, b) => (a.d < b.d ? -1 : 1));
     return items;
   }
@@ -551,10 +565,12 @@
   }
   function leaveSection() {
     const L = LV();
-    let h = '<div class="card"><h2>ඇප් එක භාවිතා කිරීමට පෙර ගත් නිවාඩු</h2><p class="mute" style="margin-top:0">ඇප් එක භාවිතා කිරීමට පෙර මේ වර්ෂයේ ගත් නිවාඩු මෙතනින් එක් කරන්න.</p>' +
-      (L.log.length ? L.log.slice().sort((a, b) => (a.d < b.d ? -1 : 1)).map((x) => '<div class="row" style="gap:6px;margin-bottom:8px;align-items:center"><div style="flex:1;min-width:0"><b>' + x.d.replace(/-/g, '.') + '</b> ' + DAYS_S[wd(x.d)] + '<br><select data-c="lvamt" data-d="' + x.d + '" style="margin-top:4px"><option value="1"' + (x.amt === 1 ? ' selected' : '') + '>සම්පූර්ණ දවස</option><option value="0.5"' + (x.amt === 0.5 ? ' selected' : '') + '>වරුවක (½)</option></select></div>' + lvSel(x.d, x.t, 'width:110px') + '<button class="btn alt sm" data-a="lvdel" data-d="' + x.d + '">✕</button></div>').join('') : '') +
-      '<div class="f"><span>දිනය</span>' + dateSel('lvDate', todayStr()) + '</div>' +
-      '<label class="f"><span>ප්‍රමාණය</span><select id="lvAmt"><option value="1">සම්පූර්ණ දවස</option><option value="0.5">වරුවක් (½)</option></select></label>' +
+    let h = '<div class="card"><h2>ඇප් එක භාවිතා කිරීමට පෙර ගත් නිවාඩු</h2><p class="mute" style="margin-top:0">මේ වසරේ ඇප් එක භාවිතා කිරීමට පෙර ගත් නිවාඩු මෙතනින් එක් කරන්න. එක් දවසක් හෝ වරුවක් නම් "සිට" පමණක් ඇතුළත් කරන්න; දින කිහිපයක් එක දිගට ගත්තා නම් "දක්වා" දිනයත් ඇතුළත් කරන්න. සෙනසුරාදා, ඉරිදා, ර.ප්‍ර.නි. ස්වයංක්‍රීයව ඉවත් වේ.</p>' +
+      (L.log.length ? L.log.slice().sort((a, b) => (a.from < b.from ? -1 : 1)).map((x) => { const n = logDays(x).reduce((q, i) => q + i.amt, 0); return '<div class="row" style="gap:6px;margin-bottom:8px;align-items:center"><div style="flex:1;min-width:0"><b>' + x.from.slice(5).replace('-', '.') + (x.to !== x.from ? ' – ' + x.to.slice(5).replace('-', '.') : '') + '</b><br><small class="mute">' + (fmtL(n) || '0') + ' ' + (n === 1 ? 'දවස' : 'දින') + (x.sh ? ' · පළමු දවසේ හවස් වරුව' : '') + (x.eh ? ' · අවසන් දවසේ උදේ වරුව' : '') + '</small></div>' + lvSel(x.from, x.t, 'width:110px').replace('data-c="lvtype"', 'data-c="lvtype" data-log="1"') + '<button class="btn alt sm" data-a="lvdel" data-d="' + x.from + '">✕</button></div>'; }).join('') : '') +
+      '<div class="f"><span>සිට</span>' + dateSel('lvFrom', todayStr()) + '</div>' +
+      '<div class="f"><span>දක්වා (එක් දවසක් හෝ වරුවක් නම් හිස්ව තබන්න)</span>' + dateSel('lvTo', todayStr(), null, true) + '</div>' +
+      '<label class="sw"><input type="checkbox" id="lvSh"><span>පළමු දවසේ හවස් වරුව පමණි (උදේ සේවයේ, හවසට නිවාඩු)</span></label>' +
+      '<label class="sw"><input type="checkbox" id="lvEh"><span>අවසන් දවසේ උදේ වරුව පමණි (උදේ නිවාඩු, හවසට සේවයට)</span></label>' +
       '<label class="f"><span>වර්ගය</span><select id="lvType"><option value="c">අනියම්</option><option value="v">විවේක</option><option value="o">රාජකාරි</option><option value="l">හිලව්</option></select></label>' +
       '<button class="btn alt block" data-a="lvadd">+ නිවාඩුවක් එක් කරන්න</button></div>';
     h += '<div class="card"><h2>හිලව් නිවාඩු සඳහා ඉතිරි කරගත් දින</h2><p class="mute" style="margin-top:0">ඇප් එක භාවිතා කිරීමට පෙර ඉතිරි කරගත් (දීමනා නොගෙන හිලව් නිවාඩුවකට තැබූ) සෙනසුරාදා / ඉරිදා / ර.ප්‍ර.නි. දින මෙතැනින් එක් කරන්න. වසරක් ඉක්මවූ ඒවා අවලංගුයි.</p>' +
@@ -569,13 +585,11 @@
   function leaveTableHtml(Y0) {
     const Y = Y0, k = leaveCalc(Y), H0 = H();
     const grp = [];
+    const nextWd = (a, b) => { let n = OT.addDays(a, 1); while (OT.dayTypeOf(n, H0) !== 'weekday' && n < b) n = OT.addDays(n, 1); return n === b; };
     k.items.forEach((x) => {
       const et = x.forceV ? 'v' : (x.t || '?');
       const g = grp[grp.length - 1];
-      if (g && x.amt === 1 && g.last.amt === 1 && g.et === et && g.last.lieu === x.lieu) {
-        let n = OT.addDays(g.last.d, 1); while (OT.dayTypeOf(n, H0) !== 'weekday' && n < x.d) n = OT.addDays(n, 1);
-        if (n === x.d) { g.items.push(x); g.last = x; return; }
-      }
+      if (g && !g.closed && g.et === et && g.last.lieu === x.lieu && nextWd(g.last.d, x.d) && (g.last.amt === 1 || (g.items.length === 1 && g.last.side === 'pm')) && (x.amt === 1 || x.side === 'am')) { g.items.push(x); g.last = x; if (x.amt !== 1) g.closed = true; return; }
       grp.push({ et, items: [x], last: x });
     });
     const md = (d) => d.slice(5).replace('-', '.');
@@ -672,7 +686,11 @@
     } else {
       if (EN_ON) h += '<div class="card"><h2>භාෂාව / Language</h2><div class="seg"><button class="' + (LANG() === 'si' ? 'on' : '') + '" data-a="setlang" data-l="si">සිංහල</button><button class="' + (LANG() === 'en' ? 'on' : '') + '" data-a="setlang" data-l="en">English</button></div></div>';
       h += '<div class="card"><h2>REMINDERS</h2><label class="sw"><input type="checkbox" ' + (S.reminderOn ? 'checked' : '') + ' data-c="rem"><span>දිනපතා පැමිණිම / පිටවීම සටහන් කරන්න මතක් කරන්න</span></label>' +
-        fld('මතක් කල යුතු වේලාව', 'reminderTime', 'time') +
+        (() => { const [rh, rm] = (S.reminderTime || '20:00').split(':'); let ho = '', mo = '';
+          for (let i = 0; i < 24; i++) ho += '<option value="' + pad(i) + '"' + (pad(i) === rh ? ' selected' : '') + '>' + pad(i) + '</option>';
+          const ms = []; for (let i = 0; i < 60; i += 5) ms.push(pad(i)); if (ms.indexOf(rm) < 0) { ms.push(rm); ms.sort(); }
+          ms.forEach((m) => { mo += '<option value="' + m + '"' + (m === rm ? ' selected' : '') + '>' + m + '</option>'; });
+          return '<div class="f"><span>මතක් කල යුතු වේලාව</span><div class="row" style="gap:6px;align-items:center"><select data-c="rtime" style="flex:1;min-width:0">' + ho + '</select><b>:</b><select data-c="rtime" style="flex:1;min-width:0">' + mo + '</select></div></div>'; })() +
         '<button class="btn alt sm" data-a="notif">ALLOW NOTIFICATIONS</button>' +
         '<p class="mute" style="margin-bottom:0">ඇප් එක විවෘතව තිබෙන විට වේලාව පැමිණි විට දැනුම්දීමක් සහ බැනරයක් පෙන්වයි. ඇප් එක වසා තිබෙන විටත් වේලාවට එන දැනුම්දීම සඳහා APK අනුවාදය අවශ්‍යයි.</p></div>';
       h += '<div class="card"><h2>DATA BACKUP/RESTORE</h2><div class="row" style="flex-wrap:wrap"><button class="btn sm" data-a="backup">BACKUP</button>' +
@@ -687,7 +705,10 @@
 
   /* ---------- help ---------- */
   function renderHelp() {
-    const sec = (title, body) => HELP_READY ? '<details class="card help"' + (view.helpOpen && title.indexOf(view.helpOpen) >= 0 ? ' open' : '') + '><summary><b>' + title + '</b></summary><div class="hb">' + body + '</div></details>' : '<div class="card help" data-a="helpna" style="cursor:pointer"><b>' + title + '</b></div>';
+    let tipsH = '', rulesH = '';
+    const isRule = (t) => /^(1\. ගණනය|2\. කෙටි|3\. සති)/.test(t);
+    const sec = (title, body) => { const r = secRaw(title, body); if (isRule(title)) rulesH += r; else tipsH += r; return ''; };
+    const secRaw = (title, body) => HELP_READY ? '<details class="card help"' + (view.helpOpen && title.indexOf(view.helpOpen) >= 0 ? ' open' : '') + '><summary><b>' + title + '</b></summary><div class="hb">' + body + '</div></details>' : '<div class="card help" data-a="helpna" style="cursor:pointer"><b>' + title + '</b></div>';
     const STK = { 'නිවාඩු': 'lv', 'පුද්ගලික': 'me', 'වැටුප / නීති': 'pay', 'වැටුප් / නීති': 'pay', 'අනුපාත / නීති': 'pay', 'සීමා': 'lim', 'PUBLIC HOLIDAYS': 'hol', 'ඇප්': 'app' };
     const TABK = { 'මුල් පිටුව': 'home', 'මාසය': 'month', 'වවුචර්': 'month' };
     const lk = (t, st, label) => '<a class="hl" data-a="hgo" data-t="' + t + '"' + (st ? ' data-st="' + st + '"' : '') + '>' + label + '</a>';
@@ -697,7 +718,7 @@
       .replace(/Notifications Allow/g, '<a class="hl" data-a="hgonotif">Notifications Allow</a>')
       .replace(/"(මුල් පිටුව|මාසය|වවුචර්)"/g, (m, k) => '"' + lk(TABK[k], k === 'වවුචර්' ? 'vch' : '', k) + '"');
     const li = (arr) => '<ul>' + arr.map((x) => '<li>' + linkHelp(x) + '</li>').join('') + '</ul>';
-    let h = '<div class="row sb" style="margin-bottom:10px"><b>' + lg('භාවිත මාර්ගෝපදේශය', 'User guide') + '</b>' + (EN_ON ? '<div class="seg" style="margin:0;width:170px"><button class="' + (LANG() === 'si' ? 'on' : '') + '" data-a="setlang" data-l="si">සිංහල</button><button class="' + (LANG() === 'en' ? 'on' : '') + '" data-a="setlang" data-l="en">English</button></div>' : '') + '</div>';
+    let h = '<div class="row sb" style="margin-bottom:10px"><b>' + lg('භාවිතයට උපදෙස්', 'User guide') + '</b>' + (EN_ON ? '<div class="seg" style="margin:0;width:170px"><button class="' + (LANG() === 'si' ? 'on' : '') + '" data-a="setlang" data-l="si">සිංහල</button><button class="' + (LANG() === 'en' ? 'on' : '') + '" data-a="setlang" data-l="en">English</button></div>' : '') + '</div>';
     h += sec(lg('1. ආරම්භ කිරීම', '1. Getting started'), li([].concat(DB.settings.viaBrowser && !(window.matchMedia && matchMedia('(display-mode: standalone)').matches) && navigator.standalone !== true ? [lg('Chrome වල ⋮ Menu → "ඇප් එකක් ලෙස ෆෝන් එකට දාගන්න (Install app)" තෝරන්න. එවිට ඇප් එක ෆෝන් එකේ අයිකනයක් ලෙස එයි, අන්තර්ජාලය නැතිවත් ක්‍රියා කරයි.', 'In Chrome open the ⋮ menu and tap "Install app". The app is added to your home screen and works offline.')] : [], [
       lg('SETTINGS → පුද්ගලික: නම, තනතුර, සේවා ස්ථානය සහ වැටුප් අංකය ඇතුළත් කරන්න. (වවුචරයට මුද්‍රණය වේ).', 'Settings → Personal: enter your name, designation, service station and salary number (printed on the vouchers).'),
       lg('SETTINGS → වැටුප් / නීති: මූලික වැටුප, OT සහ දීමනා ගණනය කරන අනුපාත (÷200/240, ÷30) සහ රාජකාරි වේලාවන් පරීක්ෂා කරන්න.', 'Settings → Pay / Rules: set your basic salary, the OT and allowance divisors (÷200/240, ÷30/20) and the normal duty times.'),
@@ -708,7 +729,7 @@
       lg('පෙර දිනයක් සඳහා "වෙනත් දිනයක් තෝරන්න" හෝ "මාසය" පිටුවෙන් දිනය CLICK කර වේලාවන් ඇතුළත් කරන්න. සේවයට නොපැමිණි දිනයක සාමාන්‍ය දවසක නම් "නිවාඩු" හෝ විවේක දිනයක නම් "OFF DAY" ලෙස සලකුණු කරන්න.', 'For an earlier date tap "Pick another date" or open the Month tab and tap the day. Mark leave days as "Leave".'),
       lg('රාත්‍රිය පුරා සේවය නම් "රාත්‍රිය පුරා සේවය" ඔන් කර, පිටවීම ඊළඟ දවසේ වේලාව ඇතුළත් කරන්න.', 'For overnight duty switch on "Overnight duty" and enter the departure time of the next day.'),
       lg('දිනපතා පැමිණීම / පිටවීම සටහන් කිරීමට මතක් කල යුතු වේලාව තෝරා Notifications Allow කරන්න.', 'Choose the daily reminder time and tap Notifications Allow.')]));
-    h += sec(lg('3. ගණනය කරන නීති (සාරාංශය)', '3. Calculation rules (summary)'), li([
+    h += sec(lg('1. ගණනය කරන නීති (සාරාංශය)', '3. Calculation rules (summary)'), li([
       lg('සතියේ දින රාජකාරිය 08:30–16:15. උදේ OT 07:00 සිට. මිනිත්තු 15 කොටස් වලට පහළට වටයයි.', 'Weekday duty is 08:30–16:15. Morning OT counts from 07:00. Time is rounded down to 15-minute blocks.'),
       lg('ප්‍රමාද: 08:31 – 09:00 අතර පැමිණියහොත් ප්‍රමාදය (මිනිත්තු 15 ක් දක්වා නම් 15, 16–30 නම් 30) හවසින් 16:45 දක්වා ආවරණය කළ යුතුය. ආවරණය කළ දවසක ප්‍රමාදයක් හෝ OT නැත. 16:45 න් පසු සේවය කළ කාලය OT වේ (ප්‍රමාද වූ කාලය අඩු කර).', 'Late arrival: up to 15 min deducts 15 min of evening OT, 16–30 min deducts 30 min. Arrival after 09:00 earns no OT.'),
       lg('ආවරණය නොකර 16:15 ට පිටවීමේ අවස්ථා දෙකක් මාසයකට හිමිය (OT නැත). 3 වැනි ප්‍රමාදයේ සිට ආවරණය නොකළ සෑම ප්‍රමාදයකටම වරුවක (දින ½) නිවාඩුවක් සලකුණු වේ. ඉතිරි කෙටි නිවාඩුවක් තිබේ නම් ඒ ප්‍රමාදය කෙටි නිවාඩුවක් ලෙස ගත හැක (වවුචරය සකසන විට අසයි).', 'Two uncovered late arrivals a month are allowed; from the 3rd each counts as a half-day leave (or a short leave if one is left).'),
@@ -716,23 +737,23 @@
       lg('සති අන්ත / ර.ප්‍ර. නිවාඩු දිනවල සාමාන්‍ය රාජකාරි වේලාව සඳහා දෛනික දීමනාවක් ලැබේ (වැටුප ÷30 ). ඊට අමතර කාලය OT වේ. අවශ්‍ය නම් (වවුචරය සකසන විට) සම්පූර්ණ පැය ගණනම OT ලෙස ගත හැක.', 'Normal hours on weekends and public holidays earn a daily allowance (salary ÷30 or ÷20). Extra hours are OT.'),
       lg('OT ගෙවන්නේ අවසාන වේලාව (සාමාන්‍යයෙන් 18:00, 2026 නොවැම්බර්–දෙසැම්බර් 22:00) දක්වා පමණි. SETTINGS → සීමා වලින් වෙනස් කළ හැක.', 'OT is paid only until the cut-off time (default 18:00; 22:00 for Nov–Dec 2026). Change it in Settings → Limits.'),
       lg('රාත්‍රි සේවය: 16:15 සිට පසුදින 08.30 දක්වා සියල්ල OT. මාසයේ අන්තිම දවසේ නම් රාත්‍රී 12.00 දක්වා ඒ මාසයටත්, 12.00 න් පසු අලුත් මාසයටත් ගණනය වේ.', 'Overnight duty: everything from 16:15 until the next duty start is OT. If it starts on the last day of a month, time until midnight counts to that month and time after midnight counts to the next month.')]));
-    h += sec(lg('4. මාසික සීමා', '4. Monthly limits'), li([
+    h += sec(lg('3. මාසික සීමා', '4. Monthly limits'), li([
       lg('SETTINGS → සීමා: මාසය තෝරා අනුමත OT පැය සහ විවේක දින ගණන දාන්න. නව සීමාවක් දාන තෙක් පෙර මාසයේ අගයම යෙදේ.', 'Settings → Limits: choose a month and enter the approved OT hours and rest-day count. The previous month value applies until you enter a new one.'),
       lg('සීමාව ඉක්මවූ පැය වවුචරයේ මුළු එකතුවේ පෙන්වයි, ඒත් ගෙවන්නේ අනුමත ප්‍රමාණයට පමණි.', 'Hours above the limit stay in the voucher total but only the approved amount is paid.')]));
-    h += sec(lg('5. ඉල්ලීම් සහ වවුචර්', '5. Claims and vouchers'), li([
+    h += sec(lg('4. ඉල්ලීම් සහ වවුචර්', '5. Claims and vouchers'), li([
       lg('මාසය අවසන් වූ විට "මාසය" පිටුවේ "වවුචර්" කොටසෙන් "වවුචර් සකසන්න" CLICK කරන්න. ඉන්පසු "වවුචර්" පිටුවෙන් වවුචර් විවෘත කරන්න.', 'At month end tap "Save claim" on the Home or Month tab, then open the vouchers from the Claims tab.'),
       lg('පොදු 35 අ = අතිකාල දීමනා වවුචරය, පොදු 35 = සති අන්ත / නිවාඩු දින දීමනා වවුචරය. දෙකම හිස් A4 කඩදාසියක ෆෝරමයත් සමඟ සම්පූර්ණයෙන් මුද්‍රණය වේ.', 'Gen 35a is the overtime voucher, Gen 35 is the weekend / holiday allowance voucher. Both print the complete form on a blank A4 sheet.'),
       lg('වවුචරය විවෘත කර "📄 PDF SAVE කරන්න (A4)" ඔබන්න. වවුචරය A4 PDF එකක් ලෙස ෆෝන් එකේ Downloads වලට සුරැකේ. ඒ ගොනුව print කරන්න (Scale 100%, "Fit to page" නොවේ). ෆෝන් එකට printer එකක් සම්බන්ධ කර ඇත්නම් "PRINT" ඔබා A4, Margins = None, Scale = 100%, "Background graphics" ඔන් කර Print කරන්න.', 'To print tap "Print / PDF", then in the Chrome print dialog choose paper size A4, Margins = None, Scale = 100% and tick "Background graphics". Choose "Save as PDF" to make a PDF.'),
       lg('35 අ වගුවේ දිනයට මුලින් SA (සෙනසුරාදා), SU (ඉරිදා), PH (රජයේ නිවාඩු) ලකුණු කෙරේ. පේළි 31 ක් දක්වා එක පිටුවේ ඇතුළත් වේ, ඊට වැඩි නම් දෙවන පිටුවක් එකතු වේ.', 'In the Gen 35a table dates are prefixed SA (Saturday), SU (Sunday) or PH (public holiday). Up to 31 rows fit on one page; more rows continue on a second page.')]));
-    h += sec(lg('6. PUBLIC HOLIDAYS', '6. Holidays'), li([
+    h += sec(lg('5. PUBLIC HOLIDAYS', '6. Holidays'), li([
       lg('2026 සහ 2027 රජයේ ප්‍රසිද්ධ නිවාඩු දින ඇතුළත්ය. ඉන් පසු වසර වල සිංහල අවුරුදු (අප්‍රේල් 13, 14), මැයි 1, නත්තල, පෙබරවාරි 4 ස්වයංක්‍රීයව ඇතුළත් වේ; පොහොය දින ඇතුළු අනෙක් දින එක් කළ යුතුය.', 'Public holidays for 2026 and 2027 are built in. After that only fixed-date holidays (Apr 13/14, May 1, Feb 4, Dec 25) are added automatically; add Poya days and others yourself.'),
       lg('අමතර නිවාඩුවක් ප්‍රකාශයට පත් වුවහොත් SETTINGS → PUBLIC HOLIDAYS වලින් එක් කරන්න, අනවශ්‍ය දිනයක් ඉවත් කරන්න. නැතිනම් ඇප් එකේ අලුත් අනුවාදයක් ලැබෙන තෙක් බලන්න.', 'If the government announces an extra holiday, add it in Settings → Public holidays; you can also remove a day.')]));
-    h += sec(lg('7. දත්ත ආරක්ෂාව සහ යාවත්කාලීන කිරීම', '7. Data safety and updating'), li([
+    h += sec(lg('6. දත්ත ආරක්ෂාව සහ යාවත්කාලීන කිරීම', '7. Data safety and updating'), li([
       lg('ඔබේ දත්ත ඇත්තේ ෆෝන් එකේ Google Chrome තුළ පමණි, Google Chrome එකේ දත්ත මැකුවොත් ඇප් එකේ දත්ත නැති වේ. වරින් වර SETTINGS → ඇප් → "BACKUP එකක් ගන්න" මගින් දින 03කට වතාවක්වත් BACKUP එකක් ගන්න. එසේ නැතිනම් දින 03කට වතාවක් මුල් පිටුවේ එන "Backup එකක් ගන්න පණිවිඩය" අනුව පහත පරිදි කටයුතු කරන්න.', 'Your data is stored only inside Chrome on this phone. Take a backup regularly from Settings → App, or follow the Home-page backup reminder as below.'),
       lg('Backup to Phone : Phone → Downloads වලට Save වේ. අලුත්ම 5ක් පමණ තබාගෙන පරණ ඒවා අතින් මකන්න.', 'Backup to Phone: saved to Downloads. Keep about the newest 5 and delete old ones by hand.'),
       lg('Share : WhatsApp, Google Drive, email, Telegram වගේ තැනකට කෙලින්ම යවන්න පුළුවන් share කවුළුව විවෘත වෙනවා, ෆෝන් එක නැති වුණොත් හෝ reset කළොත් Downloads වල ගොනුවත් නැති වෙනවා. ඒ නිසා ගොනුව වෙන තැනකටත් යවන එක ආරක්ෂිතයි.', 'Share: opens the share sheet so you can send the file to WhatsApp, Google Drive, email or Telegram; a copy outside the phone is safer.'),
       lg('ඇප් එකේ අලුත් අනුවාදයක් එකතු කලොත් දැනට තිබෙන දත්ත වෙනසක් නොවී පවතී. දත්ත හිස් උනොත් ආසන්නතම BACKUP FILE එකකින් RESTORE කරගන්න.', 'Upload new versions of the app to the same site (the Deploys page on Netlify). A new site shows empty data; if that happens restore your backup file.')]));
-    h += sec(lg('8. විශේෂ දින (හිලව් නිවාඩු, OT/දීමනා නොගැනීම)', '8. Special days'), li([
+    h += sec(lg('7. විශේෂ දින (හිලව් නිවාඩු, OT/දීමනා නොගැනීම)', '8. Special days'), li([
       lg('සටහන් නැති දින: පළමු සටහන දැමූ දිනයේ සිට ඉදිරියට, පසුගිය හැම දවසකටම සටහනක් (වේලාවන්, නිවාඩු හෝ OFF) තිබිය යුතුය. දින 3කට වඩා පරණ සටහන් නැති දින තිබේ නම් මුල් පිටුවේ මතක් කෙරේ. වවුචරය සකසද්දී සටහන් නැති දින ඇත්නම් ඒවා ලැයිස්තුවක් ලෙස පෙන්වයි; සතියේ දින තනි තනිව සටහන් කරන්න, සෙනසුරාදා / ඉරිදා / PH ලැයිස්තුව බලා එකවර OFF ලෙස තහවුරු කළ හැක.', 'Every past day needs a record or a confirmation before vouchers can be made.'),
       lg('මාසය අවසානයේ "මාසය" පිටුවේ "වවුචර්" කොටසෙන් "වවුචර් සකසන්න" ඔබන විට, විශේෂ තීරණයක් ගැනීමට අවශ්‍ය දවසක් (සති අන්ත / නිවාඩු දිනයක වැඩ කිරීම, නිවාඩුවක් සමඟ OT තිබීම, OT 18:00 ට පසුවත් ගන්නා දවසක් වැනි) තිබේ නම් පමණක් "විශේෂ දින" කවුළුවක් එයි. නැතිනම් කෙලින්ම වවුචරයට යයි.', 'A special-days window appears only when needed.'),
       lg('වවුචරය සකසද්දී විශේෂ දින කවුළුවේ මේවාත් අසයි: (අ) රාජකාරි මැදදී ගත් කෙටි නිවාඩු ඇත්නම් ඒ දවස් සලකුණු කිරීම; (ආ) ආවරණය නොකළ ප්‍රමාද තිබී කෙටි නිවාඩු ඉතිරිව ඇත්නම්, ඒවා කෙටි නිවාඩු ලෙස ගන්නද යන්න.', 'The special-days window also asks about mid-day short leaves and uncovered lates.'),
@@ -744,7 +765,7 @@
       lg('<b>OT අවසන් වේලාව:</b> OT 22:00 දක්වා අනුමත වී ඇතත්, යම් දවසක ඊට වෙනස් වෙලාවක් (උදා: 18.00) දක්වා පමණක් OT ගන්නේ නම්, ඒ දවසේ පේළියේ ඇති වේලා තේරීමෙන් එය තෝරන්න. 35 අ වවුචරයේ පෙන්වන්නේ ඔබ තෝරාගත් වේලාවයි.', 'Choose an OT end time per day.'),
       lg('"CLEAR" මඟින් තෝරා ගැනීම ඉවත් කළ හැක.', 'CLEAR removes the choice.')
     ])); 
-    h += sec(lg('9. කෙටි නිවාඩු සහ වරුවක නිවාඩු', '9. Short leave and half-day leave'), li([
+    h += sec(lg('2. කෙටි නිවාඩු සහ වරුවක නිවාඩු', '9. Short leave and half-day leave'), li([
       lg('දවසේ නියමිත රාජකාරි කාලය සම්පූර්ණ කළ යුතුය. ප්‍රමාදයක් හෝ කෙටි / වරුවක නිවාඩුවක් නිසා අඩු වූ කාලය ඒ දවසේ කළ මුළු OT කාලයෙන් (උදේ + හවස + රාත්‍රි) අඩු කර, ඉතිරි කාලයට පමණක් ගෙවයි. ඉතිරි කාලයටත් අවම නීති (එක් පැත්තකට විනාඩි 30, දවසට පැය 1, විනාඩි 15 කොටස්) යෙදේ. උදා: OT පැය 2¼ න් කෙටි නිවාඩුවක් (1½) අඩු කළ විට ඉතිරි විනාඩි 45 යි; එය පැය 1 ට අඩු නිසා ගෙවන්නේ නැත. ඒ නිසා මෙය ප්‍රායෝගිකව බලපාන්නේ රාත්‍රි සේවය හෝ 18:00 ට පසුවත් OT ගන්නා විශේෂ කාල සීමා වලදීයි.', 'Late arrival or early departure on weekdays is treated as leave.'),
       lg('<b>කෙටි නිවාඩුව</b> – එක දිගට පැය 1½ යි; මාසයකට 2 ක් පමණි. පැමිණීම 09:01–10:00 අතර, පිටවීම 14:45–16:14 අතර, හෝ රාජකාරි අතරමැද ගත හැක. අතරමැද ගත් එක වවුචරය සකසද්දී විශේෂ දින කවුළුවේ සලකුණු කරන්න.', 'Short leave deducts 1½ hours.'),
       lg('<b>වරුවක නිවාඩුව</b> – උදේ හෝ හවස රාජකාරි වේලාව ඇතුළත අවම පැය 3½ ක් සේවය කර ගත හැක: පැමිණීම 10:01–12:30 අතර, හෝ පිටවීම 12:00–14:44 අතර. නැතිනම් දෙකෙළවරින් පිටත, රාජකාරි මැදින් අවම පැය 4 ක් සේවය කර උදේ / හවස අඩු කොටස් වරුවක නිවාඩුවක් ලෙස ගත හැක (OT නැත). එක දවසක ප්‍රමාදයත් කලින් පිටවීමත් (කොටස් දෙකක්) තිබුණොත් එය වරුවක නිවාඩුවකි.', 'Half-day leave deducts 3½ hours.'),
@@ -752,30 +773,31 @@
       lg('"මාසය" පිටුවේ දිනය යටතේ "කෙටි නිවාඩුව" / "වරුවක නිවාඩුව" ලෙස පෙන්වයි. ඒවා වෙනස් කිරීමට විශේෂ දින කවුළුවේ ඒ දවසේ පේළියෙන් තෝරන්න.', 'Shown as chips in the month list.'),
       
     ])); 
-    h += sec(lg('10. සති අන්ත / නිවාඩු දිනවල වැඩ කිරීම', '10. Working on weekends and holidays'), li([
+    h += sec(lg('3. සති අන්ත / නිවාඩු දිනවල වැඩ කිරීම', '10. Working on weekends and holidays'), li([
       lg('සති අන්ත හෝ රජයේ නිවාඩු දිනයක දීමනාව සහ OT ගෙවීමට, ඊට ආසන්නම සතියේ දිනයක (නිවාඩු දින පෙළට කලින් හෝ පසු) සේවය කර තිබිය යුතුය. උදා: සිකුරාදා 12:30 ට පෙර සිට 16:15 දක්වා, හෝ සඳුදා 09:00 ට පෙර සිට 12:00 දක්වා. එක් පැත්තක් සම්පූර්ණ කළත් ප්‍රමාණවත්.', 'Weekend/holiday pay needs an adjacent weekday to be worked.'),
       lg('ආසන්න දවස නිවාඩුවක් හෝ හිලව් නිවාඩුවක් නම් එය සේවය කළ දවසක් ලෙස ගණන් නොවේ.', 'A leave day does not count.'),
       lg('ආසන්න වැඩ කරන දිනය තවම සටහන් කර නැත්නම් ඒ සති අන්ත / නිවාඩු දිනයේ OT සහ දීමනාව එකතුවට, වවුචරයට ඇතුළත් නොවී "තහවුරු වීමට නියමිත" ලෙස වෙනම පෙන්වයි. ආසන්න දිනය සටහන් කළාම ස්වයංක්‍රීයව එකතු වේ. ඔබට තහවුරුයි කියා විශ්වාස නම් වවුචරය සකසද්දී විශේෂ දින කවුළුවෙන් ඒ දිනය ඇතුළත් කරන්න.', 'Weekend/holiday days waiting for the adjacent working day are shown separately and are not in the totals.'),
       lg('ආසන්න දවසේ වේලාවන් තවම ඇතුළත් කර නැත්නම් ⚠ සලකුණක් පෙන්වයි. ඒවා ඇතුළත් කළාම ස්වයංක්‍රීයව තහවුරු වේ.', 'A warning shows if the adjacent day has no entry yet.')
     ])); 
-    h += sec(lg('11. වවුචරයේ මුදල අකුරින් පරීක්ෂා කිරීම', '11. Checking the amount in words'), li([
+    h += sec(lg('8. වවුචරයේ මුදල අකුරින් පරීක්ෂා කිරීම', '11. Checking the amount in words'), li([
       lg('වවුචරය විවෘත කළ පසු "🔍 මුදල අකුරෙන් තිබෙන ආකාරය පරීක්ෂා කරන්න" ඔබන්න. මුදල අකුරින් ලියා ඇති ආකාරය පෙනෙයි.', 'Tap the check button on the voucher.'),
       lg('නිවැරදි නම් "✔ නිවැරදියි" ඔබන්න. වැරදි තිබේ නම් "✎ වෙනස් කරන්න" ඔබා නිවැරදි කර SAVE කරන්න. මුදල වෙනස් වුවහොත් නැවත පරීක්ෂා කළ යුතුය.', 'Correct or edit the words.')
     ])); 
-    h += sec(lg('නිවාඩු සටහන් කිරීම', 'Recording leave'), li([
+    h += sec(lg('9. නිවාඩු සටහන් කිරීම', 'Recording leave'), li([
       lg('දිනපතා සටහන් කරද්දී "නිවාඩු" තේරුවාම අනියම් / විවේක / රාජකාරි / හිලව් තෝරන්න. හිලව් නම් ඉතිරි කරගත් දින ලැයිස්තුවෙන් සේවය කළ දිනයත් තෝරන්න. වරුවක නිවාඩුවක වර්ගයත් එම දිනය එබීමෙන් තෝරන්න. පසුව "මාසය → දිනපතා සටහන්" වල නිවාඩු දිනය එබීමෙන් වර්ගය වෙනස් කළ හැක.', 'Choose the leave type when marking a day as leave.'),
-      lg('ඇප් එක භාවිතා කිරීමට පෙර මේ වර්ෂයේ ගත් නිවාඩු SETTINGS → නිවාඩු පිටුවේ "+ නිවාඩුවක් එක් කරන්න" වලින් ඇතුළත් කර SAVE කරන්න. දිනය කැලැන්ඩරයෙන් තෝරා, සම්පූර්ණ දවසද වරුවක්ද සහ අනියම් / විවේක / රාජකාරි / හිලව් තෝරන්න.', 'Add leave taken before using the app in Settings → Leave and SAVE.'),
+      lg('ඇප් එක භාවිතා කිරීමට පෙර මේ වර්ෂයේ ගත් නිවාඩු SETTINGS → නිවාඩු පිටුවේ "+ නිවාඩුවක් එක් කරන්න" වලින් ඇතුළත් කර SAVE කරන්න. එක් දවසක් හෝ වරුවක් නම් "සිට" පමණක්, එක දිගට දින කිහිපයක් නම් "දක්වා" දිනයත් ඇතුළත් කරන්න (සෙනසුරාදා, ඉරිදා, ර.ප්‍ර.නි. ස්වයංක්‍රීයව ඉවත් වේ). පළමු දවසේ හවස් වරුව පමණක් හෝ අවසන් දවසේ උදේ වරුව පමණක් ගත්තා නම් ඒ කොටු ලකුණු කරන්න. ඉන්පසු අනියම් / විවේක / රාජකාරි / හිලව් තෝරන්න.', 'Add leave taken before using the app in Settings → Leave and SAVE.'),
       lg('පෙර වර්ෂවල ගත් අනියම් සහ විවේක නිවාඩු ගණන SETTINGS → නිවාඩු පිටුවේ "පසුගිය වර්ෂවල ගත් නිවාඩු" වගුවේ (වර්ෂය / අනියම් / විවේක) ඇතුළත් කරන්න. පෙර වර්ෂවල ඉතිරි විවේක නිවාඩු භාවිතා කරන්නේ නම් පමණක් මෙය අවශ්‍යයි.', 'Past years: enter casual and vacation leave taken per year.'),
       lg('"නිවාඩු" පිටුවේ මේ වර්ෂයේ ගත් සියලු නිවාඩු (සිට / දක්වා / අනියම් / විවේක / වෙනත් / විස්තරය) වගුවක් ලෙසත්, අනියම් (21) සහ විවේක (24) හි එකතුව සහ ඉතිරි ප්‍රමාණයත් පෙනේ. "ඉකුත් නිවාඩු" හි පෙර වර්ෂවල ගත් නිවාඩු පෙනේ.', 'The Leave tab shows the leave table of the year and past years.'),
       lg('වවුචරය සකසද්දී "හිලව් නිවාඩුවට" තේරූ දින "නිවාඩු → හිලව් ඉතිරි" හි පෙනේ. ඒ දිනයේ සිට වසරක් ඇතුළත පමණක් හිලව් නිවාඩුවක් ගත හැක; වසරක් ඉක්මවූ දින "අවලංගුයි" ලෙස පෙනේ. කලින් ඉතිරි කළ දින SETTINGS → නිවාඩු හි ඇතුළත් කළ හැක.', 'Days saved for lieu leave appear under Leave → Lieu; they expire after a year.')]));
-    h += sec(lg('SAVE SETTINGS', '12. Saving settings'), li([
+    h += sec(lg('10. SAVE SETTINGS', '12. Saving settings'), li([
       lg('SETTINGS පිටුව SAVE කල විට ලොක් වේ. වෙනස් කිරීමට "CHANGE SETTINGS" ඔබා, අවශ්‍ය වෙනස්කම් කර SAVE ඔබන්න.', 'Settings lock after saving.'),
       lg('SAVE නොකර වෙනත් අනු පිටුවකට හෝ ප්‍රධාන පිටුවකට යාමට නොහැක; අනතුරු ඇඟවීමක් එයි. "SETTINGS → සීමා" වල අලුත් සීමාවක් ඇතුළත් කළ විට "සීමාව SAVE කරන්න" ද ඔබන්න.', 'You cannot leave unsaved settings.')
     ])); 
-    h += sec(lg('අදහස් හා යෝජනා', '13. Ideas and suggestions'), li([
+    h += sec(lg('11. අදහස් හා යෝජනා', '13. Ideas and suggestions'), li([
       lg('ඇප් එකේ නම (Duty Desk), උප මාතෘකාව: (අතිකාල · දීමනා · නිවාඩු) වෙනස් කිරීම සඳහා, ඇප් එක වැඩිදියුණු කිරීම සඳහා සහ සංශෝධනය කිරීම සඳහා ඔබේ අදහස් කියන්න.', 'Tell us your ideas to improve and refine the app.')
     ]));
-    return h;
+    const hs = view.hs || 'tips';
+    return h + '<div class="seg stabs">' + [['tips', 'භාවිතයට උපදෙස්'], ['rules', 'ගණනය කරන නීති']].map(([k, n]) => '<button class="' + (k === hs ? 'on' : '') + '" data-a="hstab" data-s="' + k + '">' + n + '</button>').join('') + '</div>' + (hs === 'rules' ? '<p class="mute" style="margin:0 0 10px">රාජ්‍ය සේවයේ පොදු නීති සහ ඇප් එක ගණනය කරන ආකාරය.</p>' + rulesH : tipsH);
   }
 
   /* ---------- editor sheet ---------- */
@@ -843,8 +865,8 @@
     }
     { const L = LV(); let isLv = wdy && draft.status === 'leave';
       if (!isLv && draft.status === 'worked' && draft.in && draft.out) { const rr = OT.calcDay(draft, type, S, { cutoff: OT.cutoffFor(ds, S), nextType: 'weekday' }); isLv = rr.valid && rr.leave === 'half'; }
-      if (isLv) h += '<div class="card" style="margin:8px 0;padding:10px"><div class="mute" style="margin-bottom:6px">' + (draft.status === 'leave' ? 'නිවාඩු' : 'වරුවක නිවාඩුව') + ' වර්ගය</div>' + lvSel(ds, L.types[ds] || '', 'width:100%').replace('data-c="lvtype"', 'data-c="lvtype" data-sh="1"') +
-        (L.types[ds] === 'l' ? (() => { const av = lieuList().filter((x) => (!x.used && !x.expired) || x.used === ds); return '<label class="f" style="margin-top:8px"><span>සේවය කළ දිනය (හිලව් වෙනුවෙන්)</span>' + (av.length ? '<select data-c="lvlieu" data-d="' + ds + '" data-sh="1"><option value="">— තෝරන්න —</option>' + av.map((x) => '<option value="' + x.d + '"' + (L.lieu[ds] === x.d ? ' selected' : '') + '>' + x.d.replace(/-/g, '.') + ' ' + esc(x.kind) + '</option>').join('') + '</select>' : '<div class="mute">ඉතිරි කරගත් දින නෑ. වවුචරයේදී "හිලව් නිවාඩුවට" තේරූ දින හෝ SETTINGS → නිවාඩු හි ඇතුළත් කළ දින මෙහි පෙනේ.</div>') + '</label>'; })() : '') + '</div>'; }
+      if (isLv) h += '<div class="card" style="margin:8px 0;padding:10px"><div class="mute" style="margin-bottom:6px">' + (draft.status === 'leave' ? 'නිවාඩු' : 'වරුවක නිවාඩුව') + ' වර්ගය</div>' + lvSel(ds, lvTypeOf(ds), 'width:100%').replace('data-c="lvtype"', 'data-c="lvtype" data-sh="1"') +
+        (lvTypeOf(ds) === 'l' ? (() => { const av = lieuList().filter((x) => (!x.used && !x.expired) || x.used === ds); return '<label class="f" style="margin-top:8px"><span>සේවය කළ දිනය (හිලව් වෙනුවෙන්)</span>' + (av.length ? '<select data-c="lvlieu" data-d="' + ds + '" data-sh="1"><option value="">— තෝරන්න —</option>' + av.map((x) => '<option value="' + x.d + '"' + (L.lieu[ds] === x.d ? ' selected' : '') + '>' + x.d.replace(/-/g, '.') + ' ' + esc(x.kind) + '</option>').join('') + '</select>' : '<div class="mute">ඉතිරි කරගත් දින නෑ. වවුචරයේදී "හිලව් නිවාඩුවට" තේරූ දින හෝ SETTINGS → නිවාඩු හි ඇතුළත් කළ දින මෙහි පෙනේ.</div>') + '</label>'; })() : '') + '</div>'; }
     h += '<div class="row" style="margin-top:6px"><button class="btn" style="flex:1" data-a="savedraft">SAVE</button>' +
       (DB.entries[ds] ? '<button class="btn alt" data-a="cleardraft">DELETE</button>' : '') + '<button class="btn alt" data-a="closeSheet">CLOSE</button></div>';
     sheetHTML(h);
@@ -1293,13 +1315,24 @@
       const i = STABS.findIndex((x) => x[0] === (view.st || 'me')) + Number(el.dataset.d);
       if (i >= 0 && i < STABS.length) { view.st = STABS[i][0]; render(); window.scrollTo(0, 0); }
     },
+    dpsel(el) {
+      const id = el.dataset.id, y = +document.getElementById(id + 'Y').value, m = +document.getElementById(id + 'M').value, cur = +document.getElementById(id + 'D').value, now = new Date();
+      let n = new Date(y, m, 0).getDate(); if (y === now.getFullYear() && m === now.getMonth() + 1) n = now.getDate();
+      let p = document.getElementById('dpop'); if (!p) { p = document.createElement('div'); p.id = 'dpop'; p.style.cssText = 'position:fixed;inset:0;z-index:80;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:14px'; document.body.appendChild(p); }
+      let o = '<div style="background:var(--card);color:var(--ink);border-radius:18px;padding:14px;width:100%;max-width:340px"><div class="row sb" style="margin-bottom:8px"><b>' + MONTHS_SI[m - 1] + ' – දිනය තෝරන්න</b><button type="button" class="btn alt sm" data-a="dpclose">✕</button></div><div class="tg" style="grid-template-columns:repeat(7,1fr)">';
+      for (let i = 1; i <= n; i++) o += '<button type="button" data-a="dpset" data-id="' + id + '" data-v="' + i + '" class="' + (i === cur ? 'on' : '') + '" style="padding:11px 0;font-size:15px">' + i + '</button>';
+      p.innerHTML = o + '</div></div>';
+    },
+    dpset(el) { document.getElementById(el.dataset.id + 'D').value = el.dataset.v; const b = document.getElementById('b_' + el.dataset.id + 'D'); if (b) b.textContent = el.dataset.v; A.dpclose(); },
+    dpclose() { const p = document.getElementById('dpop'); if (p) p.remove(); },
+    hstab(el) { view.hs = el.dataset.s; render(); window.scrollTo(0, 0); },
     mstab(el) { view.ms = el.dataset.s; render(); window.scrollTo(0, 0); },
     viewsum() { view.tab = 'month'; view.ms = 'sum'; render(); const e = document.getElementById('mSum'); if (e) e.scrollIntoView({ block: 'start' }); else window.scrollTo(0, 0); },
     aboutapp() { const b = document.getElementById('aboutAppBox'); if (b) b.style.display = b.style.display === 'none' ? 'block' : 'none'; },
     unlock() { if (grpOf(view.st || 'me') === 'x') DB.settings.lockedX = false; else DB.settings.locked = false; view.dirty = true; save(); render(); },
     stab(el) { if (guardLeave()) return; view.st = el.dataset.s; render(); window.scrollTo(0, 0); },
-    helpstart() { if (guardLeave()) return; view.tab = 'help'; view.helpOpen = 'ආරම්භ කිරීම'; closeSheet(); render(); const d = document.querySelector('details.help[open]'); if (d) d.scrollIntoView(); else window.scrollTo(0, 0); view.helpOpen = null; },
-    helplens() { if (guardLeave()) return; view.tab = 'help'; view.helpOpen = 'ආරම්භ කිරීම'; closeSheet(); render(); const d = document.querySelector('details.help[open]'); if (d) d.scrollIntoView(); else window.scrollTo(0, 0); view.helpOpen = null; },
+    helpstart() { if (guardLeave()) return; view.tab = 'help'; view.hs = 'tips'; view.helpOpen = 'ආරම්භ කිරීම'; closeSheet(); render(); const d = document.querySelector('details.help[open]'); if (d) d.scrollIntoView(); else window.scrollTo(0, 0); view.helpOpen = null; },
+    helplens() { if (guardLeave()) return; view.tab = 'help'; view.hs = 'tips'; view.helpOpen = 'ආරම්භ කිරීම'; closeSheet(); render(); const d = document.querySelector('details.help[open]'); if (d) d.scrollIntoView(); else window.scrollTo(0, 0); view.helpOpen = null; },
     lvopen() { view.lvY = +view.month.slice(0, 4); view.ls = 'year'; view.tab = 'leave'; render(); window.scrollTo(0, 0); },
     lstab(el) { view.ls = el.dataset.s; render(); window.scrollTo(0, 0); },
     lvypg(el) { view.lvY = (view.lvY || new Date().getFullYear()) + +el.dataset.d; render(); },
@@ -1307,14 +1340,15 @@
     lvldel(el) { const L = LV(); L.lieuLog = (L.lieuLog || []).filter((x) => x.d !== el.dataset.d); view.dirty = true; save(); render(); },
     lvgoset() { if (view.tab === 'settings' && guardLeave()) return; view.tab = 'settings'; view.st = 'lv'; closeSheet(); render(); window.scrollTo(0, 0); },
     lvadd() {
-      const d = dateVal('lvDate'); if (!d) return toast('වලංගු නොවන දිනයකි', true);
-      const L = LV(); const e = DB.entries[d];
-      if (e && e.status === 'leave') return toast('මෙම දිනය දැනටමත් ඇප් එකේ නිවාඩුවක් ලෙස සටහන්ව ඇත', true);
-      if (L.log.some((x) => x.d === d)) return toast('මෙම දිනය දැනටමත් ඇතුළත් කර ඇත', true);
-      L.log.push({ d, amt: +document.getElementById('lvAmt').value, t: document.getElementById('lvType').value });
-      view.dirty = true; save(); render(); toast('එක් කළා');
+      const f = dateVal('lvFrom'); let t = dateVal('lvTo'); if (t === '-') t = f; if (!f || !t) return toast('වලංගු නොවන දිනයකි (අනාගත දින ඇතුළත් කළ නොහැක)', true);
+      if (t < f) return toast('"දක්වා" දිනය "සිට" දිනයට පෙර විය නොහැක', true);
+      const L = LV(), x = { from: f, to: t, sh: document.getElementById('lvSh').checked, eh: document.getElementById('lvEh').checked, t: document.getElementById('lvType').value };
+      const days = logDays(x); if (!days.length) return toast('තෝරාගත් දින සියල්ල සති අන්ත / නිවාඩු දින වේ', true);
+      if (L.log.some((q) => !(q.to < f || q.from > t))) return toast('මෙම දින දැනටමත් ඇතුළත් කර ඇත', true);
+      if (days.some((q) => DB.entries[q.d] && DB.entries[q.d].status === 'leave')) toast('සමහර දින දැනටමත් ඇප් එකේ සටහන් කර ඇත – ඒවා ඇප් සටහනට ප්‍රමුඛතාව ලැබේ');
+      L.log.push(x); view.dirty = true; save(); render(); toast('එක් කළා');
     },
-    lvdel(el) { if (!confirmT('මෙම නිවාඩුව ඉවත් කරන්නද?')) return; const L = LV(); L.log = L.log.filter((x) => x.d !== el.dataset.d); view.dirty = true; save(); render(); },
+    lvdel(el) { if (!confirmT('මෙම නිවාඩුව ඉවත් කරන්නද?')) return; const L = LV(); L.log = L.log.filter((x) => x.from !== el.dataset.d); view.dirty = true; save(); render(); },
     lvprevadd() { const L = LV(); const ys = L.prev.map((p) => +p.y); L.prev.push({ y: ys.length ? Math.min(...ys) - 1 : new Date().getFullYear() - 1, c: 0, v: 0 }); view.dirty = true; save(); render(); },
     lvprevdel(el) { const L = LV(); L.prev.splice(+el.dataset.i, 1); view.dirty = true; save(); render(); },
     lockedtap() { const b = document.getElementById('unlockBtn'); if (!b) return; b.scrollIntoView({ behavior: 'smooth', block: 'center' }); b.style.outline = '3px solid #dc2626'; setTimeout(() => { b.style.outline = ''; }, 1800); toast(lg('වෙනස් කිරීමට මුලින් "CHANGE SETTINGS" ඔබන්න', 'Tap "Edit settings" first'), true); },
@@ -1557,8 +1591,8 @@
       view.dirty = true; save();
     } else if (c === 'lim') { DB.settings.limits[+el.dataset.i][el.dataset.f] = el.value; view.dirty = true; save(); }
     else if (c === 'spot' || c === 'splv') { const e = DB.entries[el.dataset.d]; if (e) { const k = c === 'spot' ? 'otTo' : 'lvOverride'; if (el.value) e[k] = el.value; else delete e[k]; save(); render(); spPopup(true); } }
-    else if (c === 'lvtype') { const L = LV(), d = el.dataset.d, x = L.log.find((q) => q.d === d); if (x && !DB.entries[d]) { x.t = el.value; view.dirty = true; } else if (el.value) L.types[d] = el.value; else delete L.types[d]; if (el.value !== 'l') delete L.lieu[d]; save(); if (el.dataset.sh) renderSheet(); else render(); }
-    else if (c === 'lvamt') { const x = LV().log.find((q) => q.d === el.dataset.d); if (x) { x.amt = +el.value; view.dirty = true; save(); } }
+    else if (c === 'rtime') { const q = document.querySelectorAll('[data-c=rtime]'); setPath('reminderTime', q[0].value + ':' + q[1].value); view.dirty = true; save(); scheduleNative(); }
+    else if (c === 'lvtype') { const L = LV(), d = el.dataset.d, x = L.log.find((q) => q.from === d); if (x && el.dataset.log) { x.t = el.value; view.dirty = true; } else if (el.value) L.types[d] = el.value; else delete L.types[d]; if (el.value !== 'l') delete L.lieu[d]; save(); if (el.dataset.sh) renderSheet(); else render(); }
     else if (c === 'lvlieu') { const L = LV(); if (el.value) L.lieu[el.dataset.d] = el.value; else delete L.lieu[el.dataset.d]; save(); if (el.dataset.sh) renderSheet(); }
     else if (c === 'lvprev') { LV().prev[+el.dataset.i][el.dataset.f] = +el.value; view.dirty = true; save(); }
     else if (c === 'rem') { DB.settings.reminderOn = el.checked; view.dirty = true; save(); scheduleNative(); }
