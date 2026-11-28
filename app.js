@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  if (window.__BUILD !== '32' || !window.OT || window.OT.BUILD !== '32') { /* mixed cached files: clear caches once and reload */
+  if (window.__BUILD !== '33' || !window.OT || window.OT.BUILD !== '33') { /* mixed cached files: clear caches once and reload */
     try { if (!sessionStorage.getItem('ot.heal')) { sessionStorage.setItem('ot.heal', '1');
       Promise.all([(navigator.serviceWorker ? navigator.serviceWorker.getRegistrations().then((rs) => Promise.all(rs.map((r) => r.unregister()))) : 0), (window.caches ? caches.keys().then((ks) => Promise.all(ks.map((k) => caches.delete(k)))) : 0)]).then(() => location.reload(), () => location.reload()); return; } } catch (e) {}
     const sp = document.getElementById('splash'); if (sp) sp.remove();
@@ -38,7 +38,7 @@
 
   /* ---------- helpers ---------- */
   const $ = (s, r) => (r || document).querySelector(s);
-  const APP_VER = 'v32';
+  const APP_VER = 'v33';
   const fmtL = (n) => (n % 1 ? (Math.floor(n) || '') + '½' : String(n));
   const NOTE_SI = 'මෙය අතිකාල / නිවාඩු දින දීමනා ගණනය කිරීම, වවුචර් මුද්‍රණය කර ගැනීම හා නිවාඩු සටහන් තබා ගැනීම පහසු කර ගැනීම සඳහා, මගේ පුද්ගලික භාවිතයට නිර්මාණය කළ ඇප් එකකි. කිහිප දෙනෙකුගේ ඉල්ලීම නිසා තවත් අයෙකුට භාවිතා කිරීමට පහසු වන අයුරින් සකසා ඇත. කැමති කෙනෙකුට එය භාවිතා කළ හැක. ගණනය කිරීම් සහ වවුචර් ආයතනයේ නීති රීතිවලට අනුකූලදැයි භාවිතයට පෙර ඔබම පරීක්ෂා කර ගන්න. මෙම ඇප් එක භාවිතයෙන් මතු විය හැකි කිසිදු නීතිමය හෝ මූල්‍යමය ගැටලුවකට මම වගකියන්නේ නැත; එය භාවිත කරන්නාගේම වගකීමකි.';
   const NOTE_EN = 'This app was created for my own personal use, to make overtime and holiday-duty allowance calculations and voucher preparation easier. Anyone is welcome to use it. It is not an official government application. Please check, before using it, that the calculations and vouchers comply with your own institution\'s rules. The developer accepts no responsibility for any legal or financial issues that may arise from using this app; its use is at the user\'s own responsibility.';
@@ -180,7 +180,7 @@
     const tt = OT.dayTypeOf(t, hol);
     const tr = sm.rows.find((r) => r.date === t);
     out += '<div class="card"><div class="row sb"><div><div class="mute">අද</div><div style="font-weight:700">' + esc(longDate(t)) + '</div>' +
-      '<div class="mute">' + TYPE_NAME[tt] + (hol[t] ? ' · ' + esc(hol[t]) : '') + '</div></div>' +
+      '<div class="mute">' + (tt === 'weekday' ? TYPE_NAME[tt] : (tt === 'holiday' ? TYPE_NAME[tt] : 'සති අන්ත නිවාඩු දිනය') + (hol[t] ? '' : '')) + (hol[t] && tt !== 'weekday' ? ' · ' + esc(hol[t]) : (hol[t] ? ' · ' + esc(hol[t]) : '')) + '</div></div>' +
       '<div style="display:flex;flex-direction:column;gap:6px;flex:none">' +
       (!te ? '<button class="btn gold" data-a="quick" data-f="in">පැමිණීම = දැන්</button>' : (partial && te.in && !te.out ? '<button class="btn gold" data-a="quick" data-f="out">පිටවීම = දැන්</button>' : '')) +
       '<button class="btn' + (!te || (partial && te.in && !te.out) ? ' alt sm' : '') + '" data-a="edit" data-d="' + t + '">' + (te && !(partial && te.in && !te.out) ? 'Edit' : 'වෙනත් වේලාවක්') + '</button>' +
@@ -458,6 +458,7 @@
     return o + '<div id="desOther" style="display:' + (other ? 'block' : 'none') + '">' + fld(lg('වෙනත් තනතුර ටයිප් කරන්න', 'Type your designation'), 'designation', 'text') + '</div>';
   }
   function goField(path, msgText) {
+    if (view.tab === 'help' && !DB.settings.guideDone) view.guide = true;
     if (view.tab === 'settings' && guardLeave()) return;
     closeSheet(); view.tab = 'settings'; view.st = 'me'; render();
     if (msgText) toast(msgText, true);
@@ -1382,7 +1383,7 @@
       if (el.dataset.g && e && ((e.status === 'worked' && e.in && e.out) || e.status === 'leave' || e.status === 'off')) {
         const p = document.createElement('div'); p.id = 'lockq';
         p.style.cssText = 'position:fixed;inset:0;z-index:90;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:14px';
-        p.innerHTML = '<div style="background:var(--card);color:var(--ink);border-radius:18px;padding:16px;width:100%;max-width:340px"><b>' + esc(longDate(d)) + '</b><p style="margin:8px 0 12px">' + lg('මේ දවසේ සටහන දැනටමත් සුරැකිලා ඇත. වෙනස් කරන්නද?', 'This day is already saved. Change it?') + '</p><div class="row" style="gap:8px"><button class="btn gold" style="flex:1" data-a="lockedit" data-d="' + d + '">Edit</button><button class="btn alt" style="flex:1" data-a="lockclose">Close</button></div></div>';
+        p.innerHTML = '<div style="background:var(--card);color:var(--ink);border-radius:18px;padding:16px;width:100%;max-width:340px"><b>' + esc(longDate(d)) + '</b><p style="margin:8px 0 12px">' + lg('මේ දවසේ සටහන් දැනටමත් Save වී ඇත. වෙනස් කරන්න අවශ්‍යද?', 'This day is already saved. Do you want to change it?') + '</p><div class="row" style="gap:8px"><button class="btn gold" style="flex:1" data-a="lockedit" data-d="' + d + '">Yes</button><button class="btn alt" style="flex:1" data-a="lockclose">No</button></div></div>';
         document.body.appendChild(p); return;
       }
       openEditor(d);
@@ -1724,7 +1725,7 @@
       '<button id="instBtn" style="' + bs + '">' + lg('📲 Install කරන්න', '📲 Install') + '</button>' +
       '<div style="opacity:.8;font-size:16px">' + lg('හෝ', 'or') + '</div>' +
       '<button id="instSkip" style="' + bs + 'background:transparent;color:#cbd5e1;border:1px solid #475569;font-size:15px;font-weight:400">' + lg('Browser එකෙන් ඉදිරියට යන්න', 'Continue in the browser') + '</button>');
-    let finished = false;
+    let finished = false, instTimer = null;
     const success = () => {
       if (finished) return; finished = true;
       DB.settings.onboarded = true; DB.settings.installed = true; save();
@@ -1738,10 +1739,10 @@
     ov.querySelector('#instBtn').onclick = async () => {
       let bip = deferredInstall || window.__bip;
       if (!bip) { await new Promise((r) => setTimeout(r, 1500)); bip = deferredInstall || window.__bip; }
-      if (bip) { bip.prompt(); let r = null; try { r = await bip.userChoice; } catch (e) {} deferredInstall = window.__bip = null; if (r && r.outcome === 'accepted') { ov.innerHTML = '<div style="font-size:42px">⏳</div><div style="font-size:19px;font-weight:700;max-width:320px;line-height:1.6">' + lg('ඇප් එක Install වෙමින් පවතී… කරුණාකර රැඳී සිටින්න.', 'Installing the app… please wait.') + '</div><div style="opacity:.85;font-size:15px;max-width:310px;line-height:1.6">' + lg('Install අවසන් වූ පසු මෙතනින් දැනුම් දෙනු ඇත.', 'You will be told here when it is finished.') + '</div>'; setTimeout(success, 30000); } }
+      if (bip) { bip.prompt(); let r = null; try { r = await bip.userChoice; } catch (e) {} deferredInstall = window.__bip = null; if (r && r.outcome === 'accepted') { ov.innerHTML = '<div style="font-size:42px">⏳</div><div style="font-size:19px;font-weight:700;max-width:320px;line-height:1.6">' + lg('ඇප් එක Install වෙමින් පවතී… කරුණාකර රැඳී සිටින්න.', 'Installing the app… please wait.') + '</div><div style="opacity:.85;font-size:15px;max-width:310px;line-height:1.6">' + lg('Install අවසන් වූ පසු මෙතනින් දැනුම් දෙනු ඇත.', 'You will be told here when it is finished.') + '</div>'; instTimer = setTimeout(success, 25000); const bd = document.createElement('button'); bd.style.cssText = BS + 'background:transparent;color:#cbd5e1;border:1px solid #475569;font-size:15px;font-weight:400'; bd.textContent = lg('Install අවසන් නම් මෙතන ඔබන්න', 'Tap here when installing is finished'); bd.onclick = success; ov.appendChild(bd); } }
       else toast(lg('මේ මොහොතේ Install කළ නොහැක. "Browser එකෙන් ඉදිරියට යන්න" ඔබන්න.', 'Cannot install right now. Tap "Continue in the browser".'), true);
     };
-    window.addEventListener('appinstalled', success, { once: true });
+    window.addEventListener('appinstalled', () => { if (!instTimer) instTimer = setTimeout(success, 25000); }, { once: true });
   }
   function startFlow() {
     const S = DB.settings;
