@@ -136,6 +136,7 @@
     if (sp && res.valid && res.kind === 'worked') {
       if (sp === 'skip') { Object.assign(res, { ot: 0, morning: 0, evening: 0, night: 0, post: 0, allowance: false, allowNext: false, special: 'skip' }); }
       else if (sp === 'noot') { Object.assign(res, { ot: 0, morning: 0, evening: 0, night: 0, post: 0, special: 'noot' }); }
+      else if (sp === 'noallow') { Object.assign(res, { allowance: false, allowNext: false, special: 'noallow' }); }
       else if (sp === 'comp' && type !== 'weekday') { res.allowance = false; res.allowNext = false; res.special = 'comp'; }
       else if (sp === 'allot' && type !== 'weekday') { res.special = 'allot'; }
       else if (sp === 'am') { const m = res.morning >= S.minDay ? res.morning : 0; Object.assign(res, { ot: m, morning: m, evening: 0, night: 0, post: 0, special: 'am' }); }
@@ -431,7 +432,7 @@
   }
 
   const api = {
-    BUILD: '31', adjacency, builtinYears, DEFAULTS, mergeSettings, toMin, fmtTime, fmtDur, pad, parseDate, dateStr, addDays, dayTypeOf,
+    BUILD: '32', adjacency, builtinYears, DEFAULTS, mergeSettings, toMin, fmtTime, fmtDur, pad, parseDate, dateStr, addDays, dayTypeOf,
     cutoffFor, capFor, dayCapFor, calcDay, summarize, holidayMap, rates, round2, applyMin,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
