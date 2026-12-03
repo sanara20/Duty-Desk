@@ -1,6 +1,11 @@
 (function () {
   'use strict';
-  if (window.__BUILD !== '37' || !window.OT || window.OT.BUILD !== '37') { /* mixed cached files: clear caches once and reload */
+  const IS_APK = !!(window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform());
+  const APK_BASE = 'https://sanara20.github.io/Duty-Desk/';
+  const apkTxt = (t) => (IS_APK ? t.replace('Google Chrome එකේ දත්ත මැකුවොත්', 'ඇප් එකේ දත්ත (ෆෝන් Settings → Apps → Duty Desk → Storage → Clear data) මැකුවොත්').replace('ෆෝන් එකේ Google Chrome තුළ පමණි', 'ෆෝන් එකේ මේ ඇප් එක තුළ පමණි').replace(/, Google Chrome එකේ දත්ත මැකුවොත් ඇප් එකේ දත්ත නැති වේ/, ', ඇප් එකේ දත්ත මැකුවොත් ඒවා නැති වේ') : t);
+  let lnPlugin = null;
+  function apkPlugin(n) { try { return window.Capacitor.registerPlugin(n); } catch (e) { return null; } }
+  if (window.__BUILD !== '47' || !window.OT || window.OT.BUILD !== '47') { /* mixed cached files: clear caches once and reload */
     try { if (!sessionStorage.getItem('ot.heal')) { sessionStorage.setItem('ot.heal', '1');
       Promise.all([(navigator.serviceWorker ? navigator.serviceWorker.getRegistrations().then((rs) => Promise.all(rs.map((r) => r.unregister()))) : 0), (window.caches ? caches.keys().then((ks) => Promise.all(ks.map((k) => caches.delete(k)))) : 0)]).then(() => location.reload(), () => location.reload()); return; } } catch (e) {}
     const sp = document.getElementById('splash'); if (sp) sp.remove();
@@ -31,16 +36,21 @@
     const S = d.settings;
     if (S.legacy === undefined) S.legacy = Object.keys(d.entries || {}).length > 0 || Number(S.baseSalary) > 0 || !!S.name;
   }
-  function fixStation(s) { s.station = STATION; return s; }
+  function fixStation(s) { if (!s.stationCustom || !s.station) { s.station = STATION; s.stationCustom = false; } return s; }
+  const ADM_HASH = '5b37507124a4389700853b49f531c54bd8999cc9f2ccc61973d014af3a9228fd';
+  function isAdmin() { try { return localStorage.getItem('ot.adm') === '1'; } catch (e) { return false; } }
+  function stn() { return (DB && DB.settings && DB.settings.stationCustom && DB.settings.station) || STATION; }
+  async function sha(t) { const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)); return Array.from(new Uint8Array(b)).map((x) => x.toString(16).padStart(2, '0')).join(''); }
+  let vTaps = 0, vTime = 0;
   function save() {
     try { localStorage.setItem(KEY, JSON.stringify(DB)); } catch (e) { toast('දත්ත SAVE කිරීමට නොහැකි විය'); }
   }
 
   /* ---------- helpers ---------- */
   const $ = (s, r) => (r || document).querySelector(s);
-  const APP_VER = 'v37';
+  const APP_VER = 'v47';
   const fmtL = (n) => (n % 1 ? (Math.floor(n) || '') + '½' : String(n));
-  const NOTE_SI = 'මෙය අතිකාල / නිවාඩු දින දීමනා ගණනය කිරීම, වවුචර් මුද්‍රණය කර ගැනීම හා නිවාඩු සටහන් තබා ගැනීම පහසු කර ගැනීම සඳහා, මගේ පුද්ගලික භාවිතයට නිර්මාණය කළ ඇප් එකකි. කිහිප දෙනෙකුගේ ඉල්ලීම නිසා තවත් අයෙකුට භාවිතා කිරීමට පහසු වන අයුරින් සකසා ඇත. කැමති කෙනෙකුට එය භාවිතා කළ හැක. ගණනය කිරීම් සහ වවුචර් ආයතනයේ නීති රීතිවලට අනුකූලදැයි භාවිතයට පෙර ඔබම පරීක්ෂා කර ගන්න. මෙම ඇප් එක භාවිතයෙන් මතු විය හැකි කිසිදු නීතිමය හෝ මූල්‍යමය ගැටලුවකට මම වගකියන්නේ නැත; එය භාවිත කරන්නාගේම වගකීමකි.';
+  let NOTE_SI = 'මෙය අතිකාල / නිවාඩු දින දීමනා ගණනය කිරීම, වවුචර් මුද්‍රණය කර ගැනීම හා නිවාඩු සටහන් තබා ගැනීම පහසු කර ගැනීම සඳහා, මගේ පුද්ගලික භාවිතයට නිර්මාණය කළ ඇප් එකකි. කිහිප දෙනෙකුගේ ඉල්ලීම නිසා තවත් අයෙකුට භාවිතා කිරීමට පහසු වන අයුරින් සකසා ඇත. කැමති කෙනෙකුට එය භාවිතා කළ හැක. ගණනය කිරීම් සහ වවුචර් ආයතනයේ නීති රීතිවලට අනුකූලදැයි භාවිතයට පෙර ඔබම පරීක්ෂා කර ගන්න. මෙම ඇප් එක භාවිතයෙන් මතු විය හැකි කිසිදු නීතිමය හෝ මූල්‍යමය ගැටලුවකට මම වගකියන්නේ නැත; එය භාවිත කරන්නාගේම වගකීමකි.';
   const NOTE_EN = 'This app was created for my own personal use, to make overtime and holiday-duty allowance calculations and voucher preparation easier. Anyone is welcome to use it. It is not an official government application. Please check, before using it, that the calculations and vouchers comply with your own institution\'s rules. The developer accepts no responsibility for any legal or financial issues that may arise from using this app; its use is at the user\'s own responsibility.';
   let logoN = 0;
   function nrLogo(w) { const u = 'l' + (logoN++); return '<svg width="'+w+'" height="'+w+'" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none"><defs><linearGradient id="gd'+u+'" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#F6C453"/><stop offset="1" stop-color="#D97706"/></linearGradient><mask id="m'+u+'"><rect width="120" height="120" fill="#fff"/><g transform="translate(60,60) scale(.66) translate(-57,-60)" stroke="#000" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="M34 82V38L56 82V38"/><path d="M56 38H68a11 11 0 0 1 0 22H56M66 60L80 82"/></g></mask></defs><rect x="4" y="4" width="112" height="112" rx="28" fill="#0A1931"/><path d="M27.1 41A38 38 0 0 1 89.1 35.6" stroke="#1D4ED8" stroke-width="6" stroke-linecap="round"/><path d="M92.9 79A38 38 0 0 1 30.9 84.4" stroke="#1D4ED8" stroke-width="6" stroke-linecap="round"/><circle cx="95.2" cy="45.8" r="4" fill="#1D4ED8"/><circle cx="24.8" cy="74.2" r="4" fill="#1D4ED8"/><circle cx="60" cy="60" r="29" fill="url(#gd'+u+')" mask="url(#m'+u+')"/></svg>'; }
@@ -84,6 +94,7 @@
       case 'W_OK':
         return { cls: 'ok', t: '<b>OT ' + dur(r.ot) + '</b><br>උදේ ' + dur(r.morning) + ' + හවස/රාත්‍රි ' + dur(r.evening) + (r.late ? '<br>ප්‍රමාද අඩු කිරීම: විනාඩි ' + r.lateChunk : '') };
       case 'W_BELOW_MIN': return { cls: 'warn', t: 'අවම කොන්දේසි සපුරා නැත (එක් පැත්තකට විනාඩි 30, දවසට පැය 1). OT නැත.' };
+      case 'W_FULL_LEAVE': return { cls: 'bad', t: '<b>සේවය පැය 4 ට අඩුයි – දවසම නිවාඩුවක් ලෙස සලකයි (දින 1).</b> OT නැත.' };
       case 'W_LATE_OVER': return { cls: 'bad', t: 'දවසේ සේවය පැය 3½ ට අඩුයි (පෙ.ව. 12.30 ට පසු පැමිණීම). අද OT නැත.' };
       case 'W_LEAVE_OK': return { cls: 'ok', t: '<b>OT ' + dur(r.ot) + '</b><br>' + (r.leave === 'short' ? 'කෙටි නිවාඩුව (පැය 1½ අඩු කළා)' : 'වරුවක නිවාඩුව (පැය 3½ අඩු කළා)') };
       case 'W_LEAVE_BELOW_MIN': return { cls: 'warn', t: (r.leave === 'short' ? 'කෙටි නිවාඩුව (පැය 1½)' : 'වරුවක නිවාඩුව (පැය 3½)') + ' අඩු කළාම OT පැය 1 ට අඩුයි. OT නැත.' };
@@ -102,6 +113,7 @@
   /* ---------- render ---------- */
   function render() {
     $('#mname').textContent = monthLabel(view.month);
+    { const pb = document.querySelector('header.top [data-a=prev]'), mn = minYM(); if (pb) { const off = !!mn && view.month <= mn; pb.disabled = off; pb.style.opacity = off ? '.3' : ''; } }
     document.querySelectorAll('#nav button').forEach((b) => b.classList.toggle('on', b.dataset.t === view.tab));
     const showNav = view.tab === 'home' || view.tab === 'month';
     document.querySelectorAll('header.top .iconbtn,#mname').forEach((e) => { e.style.visibility = showNav ? 'visible' : 'hidden'; });
@@ -151,6 +163,13 @@
       (!own && cap != null ? '<div class="mute" style="margin-top:4px;font-size:12px">සීමාව පෙර මාසයෙන් ගත්තකි.</div>' : '') + '</div>';
   }
 
+  function blobB64(b) { return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1] || ''); r.onerror = rej; r.readAsDataURL(b); }); }
+  async function apkShare(blob, name, title) {
+    const FS = apkPlugin('Filesystem'), SH = apkPlugin('Share');
+    const w = await FS.writeFile({ path: name, data: await blobB64(blob), directory: 'CACHE' });
+    await SH.share({ title: title || name, dialogTitle: title || name, files: [w.uri] });
+  }
+  const apkCancelled = (e) => /cancel|dismiss/i.test(String((e && (e.message || e.errorMessage)) || e));
   function bkName() { const n = new Date(); return pad(n.getHours()) + '.' + pad(n.getMinutes()) + '-' + todayStr() + '-OT-backup'; }
   function backupBlob() { return new Blob([JSON.stringify({ app: 'ot-calc', v: 1, at: new Date().toISOString(), data: DB }, null, 1)], { type: 'application/json' }); }
   function backupBanner() {
@@ -168,7 +187,7 @@
     const t = todayStr();
     const hol = H();
     const inMonth = t.slice(0, 7) === view.month;
-    let out = backupBanner();
+    let out = updCard() + backupBanner() + yearCard();
     // reminder banner
     const te = DB.entries[t];
     const partial = !!te && te.status === 'worked' && (!te.in || !te.out);
@@ -176,6 +195,7 @@
     if (dueNow) out += '<div class="banner"><span>' + (partial ? 'අද පිටවීම තවම සටහන් කර නෑ' : 'අද පැමිණීම/පිටවීම තවම සටහන් කර නෑ') + '</span><button class="btn sm gold" data-a="edit" data-d="' + t + '">සටහන් කරන්න</button></div>';
     { const un = unrecorded('0000-00-00', OT.addDays(t, -3)).filter((d) => !DB.claims[d.slice(0, 7)]);
       if (un.length) out += '<div class="banner" style="background:var(--warnbg,#fff4d6);color:var(--warn,#7a5200);flex-direction:column;align-items:stretch;gap:6px"><span><b>සටහන් නැති දින ' + un.length + ' ක් ඇත:</b> ' + un.slice(0, 8).map((d) => d.slice(5).replace('-', '/')).join(', ') + (un.length > 8 ? ' …' : '') + '<br>සේවය කළා නම් පැමිණීම / පිටවීම සටහන් කරන්න, නිවාඩු / OFF නම් ඒ බව සටහන් කරන්න.</span><button class="btn sm gold" data-a="gotounrec" data-d="' + un[0] + '">සටහන් කරන්න ➜</button></div>'; }
+    { const nm = String(DB.settings.name || '').trim(), dg = String(DB.settings.designation || '').trim(); if (nm || dg) out += '<div class="card" style="padding:10px 14px"><div style="font-weight:700">' + esc(nm) + '</div>' + (dg ? '<div class="mute">' + esc(dg) + '</div>' : '') + '</div>'; }
     // today card
     const tt = OT.dayTypeOf(t, hol);
     const tr = sm.rows.find((r) => r.date === t);
@@ -215,7 +235,7 @@
       (sm.excessDays > 0 ? '<span style="color:var(--bad)">සීමාව ඉක්මවූ දින (ගෙවන්නේ නැත)</span><b style="color:var(--bad)">' + sm.excessDays + '</b>' : '') +
       '<div class="sep"></div><span><b>TOTAL</b></span><b>' + money(sm.otAmount + sm.allowAmount) + '</b></div>' +
       '<button class="btn alt block" style="margin-top:10px" data-a="viewsum">විස්තර බලන්න</button></div>';
-    if (DB.settings.baseSalary && DB.settings.legacy && (!String(DB.settings.name || '').trim() || !String(DB.settings.designation || '').trim())) out += '<div class="banner" style="background:var(--warnbg,#fff4d6);color:var(--warn,#7a5200)"><span>ඔබේ නම සහ තනතුර SETTINGS → පුද්ගලික පිටුවේ ඇතුළත් කරන්න. (වවුචරයේ මුද්‍රණය විය යුතු අයුරින්)</span><button class="btn sm" data-a="gotoprofile">SETTINGS</button></div>';
+    { const ms = missingFields(REQ_ME); if (ms.length) out += '<div class="banner" style="background:var(--warnbg,#fff4d6);color:var(--warn,#7a5200)"><span>SETTINGS → පුද්ගලික හි අනිවාර්ය තොරතුරු ඇතුළත් කරන්න: ' + ms.map((k) => FLD_LBL[k]).join(', ') + '</span><button class="btn sm" data-a="gotoprofile">SETTINGS</button></div>'; }
     if (!DB.settings.baseSalary) out += '<div class="banner" style="background:var(--badbg);color:var(--bad);flex-direction:column;align-items:stretch;gap:8px"><b>පළමුව මූලික තොරතුරු ඇතුළත් කරන්න</b><div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn sm gold" data-a="gotoprofile">SETTINGS → පුද්ගලික ➜</button></div></div>';
     out += installCard();
     { const by = OT.builtinYears(window.LK_HOLIDAYS), now = new Date(), cy = now.getFullYear(), ex = DB.settings.holidayExtra || {};
@@ -234,6 +254,7 @@
     const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
     if (deferredPrompt) return '<div class="card row sb"><span>ඇප් එකක් ලෙස ෆෝන් එකට දාගන්න</span><button class="btn gold" data-a="install">Install</button></div>';
     if (ios) return '<div class="card mute">iPhone: Safari හි Share බොත්තම → "Add to Home Screen".</div>';
+    if (IS_APK) return '';
     return '<div class="card mute">ෆෝන් එකට දාගන්න: Chrome මෙනුව (⋮) → "Install app" / "Add to Home screen".</div>';
   }
 
@@ -254,12 +275,13 @@
         else if (r.adj === 'pending') { mid += '<br><span class="chip warn">⚠ ආසන්න වැඩකරන දිනය තහවුරු කර නැත' + (r.adjHeld ? ' – එකතුවට ඇතුළත් නොවේ' : '') + '</span>'; if (r.adjHeld) right = '<span class="mute">OT ' + dur(r.pendOt) + (r.pendAllow ? ' · දීමනා' : '') + '<br>(තහවුරු වන තුරු නැත)</span>'; }
         if (r.uncovered && !r.leave) mid += '<br><span class="chip warn">ප්‍රමාද (සහන)</span>';
         if (r.leave === 'short') mid += '<br><span class="chip mu">' + (r.leaveSide === 'mid' ? 'කෙටි නිවාඩුව (රාජකාරි මැද)' : 'කෙටි නිවාඩුව') + '</span>';
-        else if (r.leave === 'half') mid += '<br><span class="chip mu">' + (r.lateHalf ? 'ප්‍රමාද - වරුවක නිවාඩුව' : 'වරුවක නිවාඩුව') + '</span>';
+        else if (r.leave === 'full') mid += '<br><span class="chip mu">දවසම නිවාඩුව' + lvSfx(row.date) + '</span>';
+        else if (r.leave === 'half') mid += '<br><span class="chip mu">' + (r.lateHalf ? 'ප්‍රමාද - වරුවක නිවාඩුව' : 'වරුවක නිවාඩුව') + lvSfx(row.date) + '</span>';
         const spTxt = { mshort: 'මැද කෙටි නිවාඩුව', am: 'උදේ OT පමණයි', pm: 'හවස OT පමණයි', comp: 'හිලව් නිවාඩුවට', allot: 'සම්පූර්ණ පැය OT', skip: 'ගන්නේ නෑ', noot: 'OT ගන්නේ නෑ', noallow: 'දීමනා ගන්නේ නෑ' }[r.special];
         if (!spTxt && row.entry.askSp) mid += '<br><span class="chip warn">★ OT/දීමනා – වවුචරයේදී තීරණය කරන්න</span>';
         if (spTxt) mid += '<br><span class="chip mu">★ ' + spTxt + '</span>';
       }
-      if (r.kind === 'leave') mid = '<span class="chip mu">නිවාඩු</span>';
+      if (r.kind === 'leave') mid = '<span class="chip mu">නිවාඩු' + lvSfx(row.date) + '</span>';
       else if (r.kind === 'off') mid = '<span class="chip mu">off day</span>';
       else if (r.kind === 'cont') { mid = '<span class="chip ok">රාත්‍රි සේවයේ දිගුව</span>'; if (r.from) mid += ' <span class="mute">' + dayNum(r.from) + ' සිට</span>'; if (r.ot > 0) right = '<b style="color:var(--ok)">' + dur(r.ot) + '</b>'; }
       else if (r.kind === 'incomplete') mid = '<span style="color:var(--bad)">අසම්පූර්ණයි</span>';
@@ -276,9 +298,9 @@
     const lgR = [];
     sm.rows.forEach((x) => { if (x.entry) return; const g = lvLogOf(x.date), it = g && logDays(g).find((q) => q.d === x.date); if (it) lgR.push({ date: x.date, res: { kind: it.amt === 1 ? 'leave' : 'half' } }); });
     const lgDays = lgR.reduce((q, x) => q + (x.res.kind === 'leave' ? 1 : 0.5), 0);
-    const takenR = rowsOf((x) => x.res.kind === 'leave' || x.res.leave === 'half').concat(lgR).sort((a, b) => (a.date < b.date ? -1 : 1));
+    const takenR = rowsOf((x) => x.res.kind === 'leave' || x.res.leave === 'half' || x.res.leave === 'full').concat(lgR).sort((a, b) => (a.date < b.date ? -1 : 1));
     const offR = rowsOf((x) => x.res.kind === 'off');
-    const takenGrp = ['c', 'v', 'o', 'l', ''].map((k) => { const rs = takenR.filter((x) => lvTypeOf(x.date) === k); return rs.length ? '<div style="grid-column:1/-1;margin:0 0 4px"><small><b>' + (LVN[k] || 'වර්ගය තෝරා නැත') + '</b></small><br><small style="color:var(--acc,#b7791f);font-weight:600">' + rs.map((x) => dayNum(x.date) + (x.res.kind === 'leave' ? '' : ' (½)') + (k === 'l' && LV().lieu[x.date] ? ' [' + LV().lieu[x.date].slice(5).replace('-', '.') + ']' : '')).join(', ') + '</small></div>' : ''; }).join('');
+    const takenGrp = ['c', 'v', 'p', 'o', 'l', 'q', ''].map((k) => { const rs = takenR.filter((x) => lvTypeOf(x.date) === k); return rs.length ? '<div style="grid-column:1/-1;margin:0 0 4px"><small><b>' + (LVN[k] || 'වර්ගය තෝරා නැත') + '</b></small><br><small style="color:var(--acc,#b7791f);font-weight:600">' + rs.map((x) => dayNum(x.date) + (x.res.kind === 'leave' || x.res.leave === 'full' ? '' : ' (½)') + (k === 'l' && LV().lieu[x.date] ? ' [' + LV().lieu[x.date].slice(5).replace('-', '.') + ']' : '')).join(', ') + '</small></div>' : ''; }).join('');
     const lb2 = (a, rs) => '<span>' + a + dl(rs) + '</span>';
     let out = '<div class="card" id="mSum"><h2>' + monthLabel(view.month) + ' සාරාංශය</h2><div class="tot">' +
       '<span>සේවය කල දින ගණන</span><b>' + sm.workedDays + '</b>' +
@@ -453,7 +475,31 @@
     const ov = lk ? '<div data-a="lockedtap" style="position:absolute;inset:0;z-index:5"></div>' : '';
     return strip + banner + yb + '<div style="position:relative">' + ov + '<fieldset ' + (lk ? 'disabled' : '') + ' style="border:0;padding:0;margin:0;min-width:0">' + body.replace(/<!--YB-->[\s\S]*?<!--\/YB-->/, '') + '</fieldset></div>' + helpLn + outside + save + arrows;
   }
-  const DESIGS = ['රාජ්‍ය සෞඛ්‍ය කළමනාකරණ සහකාර', 'සංවර්ධන නිලධාරී'];
+  let DESIGS = ['රාජ්‍ය සෞඛ්‍ය කළමනාකරණ සහකාර', 'සංවර්ධන නිලධාරී'];
+  let STATIONS = [STATION];
+  function applyCfg(c) {
+    if (!c) return;
+    if (Array.isArray(c.designations) && c.designations.length) DESIGS = c.designations.map(String);
+    if (Array.isArray(c.stations) && c.stations.length) STATIONS = c.stations.map(String);
+    if (typeof c.welcome === 'string' && c.welcome.trim()) NOTE_SI = esc(c.welcome.trim()).replace(/\n/g, '<br>');
+  }
+  try { applyCfg(JSON.parse(localStorage.getItem('ot.cfg'))); } catch (e) { /* ignore */ }
+  async function loadCfg() {
+    try {
+      const r = await fetch((IS_APK ? APK_BASE : '') + 'config.json?t=' + Date.now(), { cache: 'no-store' });
+      if (!r.ok) return; const j = await r.json();
+      localStorage.setItem('ot.cfg', JSON.stringify(j)); applyCfg(j);
+    } catch (e) { /* offline: keep saved list */ }
+  }
+  function apptField() {
+    if (DB.settings.appointDate && !view.apptEdit) return '<div class="f" data-p="appointDate"><span>' + lg('ස්ථිර මුල් පත්වීමේ දිනය', 'Date of first permanent appointment') + '</span><button type="button" class="btn alt block" style="text-align:left;font-weight:600" data-a="apptedit">' + DB.settings.appointDate.replace(/-/g, '.') + ' &nbsp;✎</button></div>';
+    const S = DB.settings, Y = new Date().getFullYear(), cur = S.appointDate ? S.appointDate.split('-').map(Number) : [0, 0, 0], t = view.apptTmp || {};
+    const y = cur[0] || t.y || 0, m = cur[1] || t.m || 0, d = cur[2] || t.d || 0;
+    let ys = '<option value="">' + lg('වර්ෂය', 'Year') + '</option>'; for (let i = Y; i >= Y - 45; i--) ys += '<option value="' + i + '"' + (i === y ? ' selected' : '') + '>' + i + '</option>';
+    let ms = '<option value="">' + lg('මාසය', 'Month') + '</option>'; MONTHS_SI.forEach((n, i) => { ms += '<option value="' + (i + 1) + '"' + (i + 1 === m ? ' selected' : '') + '>' + n + '</option>'; });
+    let ds = '<option value="">' + lg('දිනය', 'Day') + '</option>'; for (let i = 1; i <= 31; i++) ds += '<option value="' + i + '"' + (i === d ? ' selected' : '') + '>' + pad(i) + '</option>';
+    return '<div class="f" data-p="appointDate"><span>' + lg('ස්ථිර මුල් පත්වීමේ දිනය', 'Date of first permanent appointment') + '</span><div class="row" style="gap:6px"><select data-c="appt" data-k="y" style="width:88px">' + ys + '</select><select data-c="appt" data-k="m" style="flex:1;min-width:0">' + ms + '</select><select data-c="appt" data-k="d" style="width:70px">' + ds + '</select></div><div class="mute" id="apptShow" style="margin-top:4px">' + (S.appointDate ? S.appointDate.replace(/-/g, '.') : '') + '</div></div>';
+  }
   function desigField() {
     const d = DB.settings.designation || '', known = DESIGS.indexOf(d) >= 0, other = !known && d !== '';
     let o = '<label class="f"><span>' + lg('තනතුර', 'Designation') + '</span><select data-c="desig"><option value=""' + (d === '' ? ' selected' : '') + '>' + lg('තෝරන්න', 'Select') + '</option>';
@@ -466,11 +512,16 @@
     if (view.tab === 'settings' && guardLeave()) return;
     closeSheet(); view.tab = 'settings'; view.st = 'me'; render();
     if (msgText) toast(msgText, true);
-    const b = document.querySelector('[data-p="' + path + '"], [data-c=desig]');
-    const el = path === 'designation' ? document.querySelector('[data-c=desig]') : document.querySelector('[data-p="' + path + '"]');
-    if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); el.style.outline = '3px solid #dc2626'; setTimeout(() => { el.style.outline = ''; }, 2500); } else window.scrollTo(0, 0);
+    focusField(path);
   }
-  const FLD_LBL = { name: 'නම', designation: 'තනතුර', baseSalary: 'මූලික වැටුප', salaryNo: 'වැටුප් අංකය', workDesc: 'අතිකාල රාජකාරි විස්තරය', payUnit: 'ගෙවීම් ශාඛාව' };
+  function focusField(path) {
+    const el = path === 'designation' ? document.querySelector('[data-c=desig]') : document.querySelector('[data-p="' + path + '"]');
+    const card = (path === 'payUnit' || path === 'subjectCode' || path === 'workDesc') ? document.getElementById('v35card') : null;
+    if (card) card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (el) { if (!card) el.scrollIntoView({ behavior: 'smooth', block: 'center' }); el.style.outline = '3px solid #dc2626'; setTimeout(() => { el.style.outline = ''; }, 2500); } else if (!card) window.scrollTo(0, 0);
+  }
+  const FLD_LBL = { name: 'නම', designation: 'තනතුර', baseSalary: 'මූලික වැටුප', salaryNo: 'වැටුප් අංකය', workDesc: 'අතිකාල රාජකාරි විස්තරය', payUnit: 'ගෙවීම් ශාඛාව', appointDate: 'ස්ථිර මුල් පත්වීමේ දිනය' };
+  const REQ_ME = ['name', 'designation', 'salaryNo', 'baseSalary'];
   function missingFields(list) {
     const S = DB.settings;
     return list.filter((k) => (k === 'baseSalary' ? !(Number(S.baseSalary) || S.otRate) : !String(S[k] || '').trim()));
@@ -480,7 +531,7 @@
     goField(miss[0], (first ? 'පළමුව මූලික තොරතුරු ඇතුළත් කරන්න: ' : 'වවුචරය සැකසීමට පළමුව ඇතුළත් කරන්න: ') + miss.map((k) => FLD_LBL[k]).join(', '));
     return true;
   }
-  function goProfile() { goField(missingFields(['name', 'designation', 'baseSalary'])[0] || 'name', ''); }
+  function goProfile() { goField(missingFields(REQ_ME)[0] || 'name', ''); }
   /* ---- days with no record at all (every past day needs a record or an explicit OFF/leave confirmation) ---- */
   function unrecStart() {
     const ks = Object.keys(DB.entries).filter((k) => DB.entries[k]).sort(); if (!ks.length) return null;
@@ -499,7 +550,11 @@
     }
     return out;
   }
-  function needProfile() { return requireFields(DB.settings.legacy ? ['baseSalary'] : ['name', 'designation', 'baseSalary'], true); }
+  function needProfile() { return requireFields(REQ_ME, true); }
+  function v35Guard() {
+    const miss = missingFields(['name', 'designation', 'baseSalary', 'salaryNo', 'workDesc', 'payUnit']); if (!miss.length) return false;
+    A.closeVoucher(); goField(miss[0], 'වවුචරය සේව් / ෂෙයාර් / මුද්‍රණය කිරීමට පෙර SETTINGS → පුද්ගලික හි පහත තොරතුරු ඇතුළත් කරන්න: ' + miss.map((k) => FLD_LBL[k]).join(', ')); return true;
+  }
   function capGuard() {
     if (!(view.tab === 'settings' && view.capDirty)) return false;
     const b = document.querySelector('[data-a=addcap]');
@@ -509,7 +564,7 @@
   }
 
   /* ---------- leave ledger: DB.leave = { types:{date:'c'|'v'|'o'}, log:[{d,amt,t}], prev:[{y,c,v}] } ---------- */
-  const LV = () => { const L = DB.leave = DB.leave || {}; L.types = L.types || {}; L.lieu = L.lieu || {}; L.log = (L.log || []).map((x) => (x.from ? x : { from: x.d, to: x.d, sh: x.amt === 0.5, eh: false, t: x.t })); L.prev = L.prev || []; return L; };
+  const LV = () => { const L = DB.leave = DB.leave || {}; L.types = L.types || {}; L.lieu = L.lieu || {}; L.log = (L.log || []).map((x) => (x.from ? x : { from: x.d, to: x.d, sh: x.amt === 0.5, eh: false, t: x.t })); L.prev = L.prev || []; L.yearOk = L.yearOk || {}; return L; };
   function logDays(x) {
     const H0 = H(), days = [];
     for (let d = x.from; d <= x.to; d = OT.addDays(d, 1)) if (OT.dayTypeOf(d, H0) === 'weekday') days.push(d);
@@ -538,8 +593,15 @@
     return y + '-' + pad(m) + '-' + pad(d);
   }
   function lvInit() { const L = LV(); if (!L.lieuSince) { L.lieuSince = todayStr(); save(); } }
-  const LVN = { c: 'අනියම්', v: 'විවේක', o: 'රාජකාරි', l: 'හිලව්' };
-  const lvSel = (d, t, extra) => '<select data-c="lvtype" data-d="' + d + '" style="' + (extra || '') + '"><option value=""' + (t ? '' : ' selected') + '>' + (t ? '—' : 'තෝරා නැත') + '</option>' + ['c', 'v', 'o', 'l'].map((k) => '<option value="' + k + '"' + (t === k ? ' selected' : '') + '>' + LVN[k] + '</option>').join('') + '</select>';
+  const lvSfx = (d) => { const t = lvTypeOf(d); return t && LVN[t] ? ' (' + LVN[t] + ')' : ''; };
+  const LVN = { c: 'අනියම්', v: 'විවේක', p: 'පසුගිය වසරේ ඉතිරි විවේක', o: 'රාජකාරි', l: 'හිලව්', q: 'ඉකුත් නිවාඩු' };
+  const LVT = ['c', 'v', 'p', 'o', 'l', 'q'];
+  const lvSel = (d, t, extra) => '<select data-c="lvtype" data-d="' + d + '" style="' + (extra || '') + '"><option value=""' + (t ? '' : ' selected') + '>' + (t ? '—' : 'තෝරා නැත') + '</option>' + LVT.map((k) => '<option value="' + k + '"' + (t === k ? ' selected' : '') + '>' + LVN[k] + '</option>').join('') + '</select>';
+  function halfSide(r) {
+    const sd = r.res.leaveSide; if (sd === 'am' || sd === 'pm') return sd;
+    const e = DB.entries[r.date]; if (!e || !e.in || !e.out || e.overnight) return '';
+    if (e.out <= '14:00') return 'pm'; if (e.in >= '12:00') return 'am'; return '';
+  }
   function leaveItems(Y) {
     const items = [], L = LV(), H0 = H(), logInfo = {};
     L.log.forEach((x) => logDays(x).forEach((it) => { logInfo[it.d] = it; }));
@@ -547,17 +609,52 @@
       const mk = Y + '-' + String(m).padStart(2, '0');
       if (!Object.keys(DB.entries).some((d) => d.slice(0, 7) === mk)) continue;
       OT.summarize(mk, DB.entries, DB.settings, H0).rows.forEach((r) => {
-        const amt = r.res.kind === 'leave' ? 1 : (r.res.leave === 'half' ? 0.5 : 0);
-        if (amt) items.push({ d: r.date, amt, t: lvTypeOf(r.date), side: (logInfo[r.date] || {}).side || '', auto: true, late: !!r.res.lateHalf, lieu: L.lieu[r.date] || '' });
+        const amt = (r.res.kind === 'leave' || r.res.leave === 'full') ? 1 : (r.res.leave === 'half' ? 0.5 : 0);
+        if (amt) items.push({ d: r.date, amt, t: lvTypeOf(r.date), side: (logInfo[r.date] || {}).side || (amt === 0.5 ? halfSide(r) : ''), auto: true, late: !!r.res.lateHalf, lieu: L.lieu[r.date] || '' });
       });
     }
     Object.keys(logInfo).forEach((d) => { if (d.slice(0, 4) === String(Y) && !DB.entries[d]) items.push({ d, amt: logInfo[d].amt, t: lvTypeOf(d), side: logInfo[d].side, auto: false, lieu: L.lieu[d] || '' }); });
     items.sort((a, b) => (a.d < b.d ? -1 : 1));
     return items;
   }
-  function leaveCalc(Y) {
+  function firstWorkDay(Y) { let d = Y + '-01-01'; while (OT.dayTypeOf(d, H()) !== 'weekday') d = OT.addDays(d, 1); return d; }
+  function prevAvail(Y) { const r = pastRows(Y).find((q) => q.y === Y - 1); return r ? Math.max(0, 24 - r.v) : 0; }
+  function lvViol(Y) { const k = leaveCore(Y), pa = prevAvail(Y); return { y: Y, cEx: Math.max(0, k.cRaw - 21), vEx: Math.max(0, k.vRaw - 24), pEx: Math.max(0, k.pUsed - pa), j: k.jBad, cLeft: Math.max(0, 21 - k.cRaw), vLeft: 24 - k.vRaw, pa: Math.max(0, pa - k.pUsed) }; }
+  const lvSnap = (ys) => ys.map(lvViol);
+  const lvWorse = (b, a) => a.some((x, i) => x.cEx > b[i].cEx || x.vEx > b[i].vEx || x.pEx > b[i].pEx || x.j.some((d) => b[i].j.indexOf(d) < 0));
+  let lvGp = null;
+  function lvGuard(dates, mutate, rollback, done) {
+    const L = LV(), ys = Array.from(new Set(dates.map((d) => +d.slice(0, 4)))), snap = JSON.stringify({ t: L.types, l: L.log, u: L.lieu });
+    const before = lvSnap(ys); mutate();
+    if (!lvWorse(before, lvSnap(ys))) { done(); return; }
+    lvGp = { ys, before, snap, rollback, done, dates: dates.slice() }; lvFixShow();
+  }
+  function lvFixShow() {
+    const g = lvGp, L = LV(), now = lvSnap(g.ys), worse = lvWorse(g.before, now), msgs = [];
+    now.forEach((x, i) => { const b = g.before[i];
+      if (x.cEx > b.cEx) msgs.push('අනියම් නිවාඩු 21 ඉවරයි (' + x.y + '). මෙම නිවාඩුවේ වර්ගය වෙනස් කරන්න, නැත්නම් කලින් ගත් නිවාඩුවක වර්ගය වෙනස් කරන්න.');
+      if (x.vEx > b.vEx) msgs.push('විවේක නිවාඩු 24 ඉක්මවයි (' + x.y + '). අනියම් නිවාඩු ඉතිරි නම් (දින 6කට වැඩි අඛණ්ඩ නොවන) අනියම් ලෙස ගන්න, නැත්නම් කලින් ගත් විවේකයක් අනියම් කරන්න, නැතහොත් "පසුගිය වසරේ ඉතිරි විවේක" ලෙස ගන්න.');
+      if (x.pEx > b.pEx) msgs.push('පසුගිය වසරේ (' + (x.y - 1) + ') ඉතිරි විවේක ප්‍රමාණවත් නැත. ඒ වසරේ නිවාඩු ඉකුත් නිවාඩු වගුවේ (SETTINGS → නිවාඩු) ඇතුළත් කර ඇත්දැයි බලන්න.');
+      if (x.j.some((d) => b.j.indexOf(d) < 0)) msgs.push('වසරේ පළමු රාජකාරි දිනය (' + x.j[0].replace(/-/g, '.') + ') උදේ වරුවට නිවාඩු ගත හැක්කේ පසුගිය වසරේ ඉතිරි විවේකයෙන් පමණි (රාජකාරි / හිලව් / ඉකුත් නිවාඩු හැර). හවස් වරුවට පමණක් අනියම් / විවේක ගත හැක.');
+    });
+    const sel = (d) => '<select data-c="lvfix" data-d="' + d + '" style="width:150px">' + '<option value="">තෝරා නැත</option>' + LVT.map((k) => '<option value="' + k + '"' + (lvTypeOf(d) === k ? ' selected' : '') + '>' + LVN[k] + '</option>').join('') + '</select>';
+    const md = (d) => d.replace(/-/g, '.');
+    const pend = g.dates.slice().sort().map((d) => '<div class="row sb" style="gap:8px;align-items:center;padding:5px 0;border-top:1px solid var(--line)"><span><b>' + md(d) + '</b></span>' + sel(d) + '</div>').join('');
+    const old = []; g.ys.forEach((y) => leaveItems(y).forEach((x) => { if (g.dates.indexOf(x.d) < 0 && (x.t === 'c' || x.t === 'v')) old.push(x); }));
+    const oldH = old.map((x) => '<div class="row sb" style="gap:8px;align-items:center;padding:5px 0;border-top:1px solid var(--line)"><span><b>' + md(x.d) + '</b> · ' + fmtL(x.amt) + '</span>' + sel(x.d) + '</div>').join('');
+    const info = now.map((x) => x.y + ' → අනියම් ඉතිරි: <b>' + fmtL(Math.max(0, x.cLeft)) + '</b> · විවේක ඉතිරි: <b>' + fmtL(Math.max(0, x.vLeft)) + '</b> · පසුගිය වසරේ ඉතිරි විවේක: <b>' + fmtL(x.pa) + '</b>').join('<br>');
+    let m = document.getElementById('lvfix'); if (!m) { m = document.createElement('div'); m.id = 'lvfix'; m.style.cssText = 'position:fixed;inset:0;z-index:95;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:14px'; document.body.appendChild(m); }
+    m.innerHTML = '<div style="background:var(--card);color:var(--ink);border-radius:18px;padding:14px;width:100%;max-width:380px;max-height:90vh;overflow:auto">' +
+      (worse ? '<div style="color:#b3261e;font-weight:700;margin-bottom:8px">' + msgs.map(esc).join('<br><br>') + '</div>' : '<div style="color:#15803d;font-weight:700;margin-bottom:8px">✓ දැන් සීමා ඉක්මවීමක් නැත. SAVE කරන්න.</div>') +
+      '<div class="mute" style="font-size:12px;margin-bottom:8px">' + info + '</div>' +
+      '<b>මෙම නිවාඩුව</b>' + pend +
+      '<button class="btn alt block" style="margin:8px 0" data-a="lvfixauto">🔀 ස්වයංක්‍රීයව බෙදන්න (අනියම් → විවේක → පසුගිය වසරේ ඉතිරි)</button>' +
+      (oldH ? '<b>කලින් ගත් නිවාඩු (වර්ගය වෙනස් කළ හැක)</b>' + oldH : '') +
+      '<div class="row" style="gap:8px;margin-top:12px"><button class="btn gold" style="flex:1' + (worse ? ';opacity:.4' : '') + '" data-a="lvfixok"' + (worse ? ' disabled' : '') + '>SAVE</button><button class="btn alt" style="flex:1" data-a="lvfixno">CANCEL</button></div></div>';
+  }
+  function leaveCore(Y) {
     const items = leaveItems(Y), H0 = H();
-    const wk = items.filter((x) => x.t !== 'o' && x.t !== 'l' && OT.dayTypeOf(x.d, H0) === 'weekday');
+    const wk = items.filter((x) => x.t !== 'o' && x.t !== 'l' && x.t !== 'p' && x.t !== 'q' && OT.dayTypeOf(x.d, H0) === 'weekday');
     const runs = []; let cur = [];
     wk.forEach((x) => {
       if (cur.length) { let n = OT.addDays(cur[cur.length - 1].d, 1); while (OT.dayTypeOf(n, H0) !== 'weekday' && n < x.d) n = OT.addDays(n, 1); if (n === x.d) { cur.push(x); return; } runs.push(cur); }
@@ -565,11 +662,55 @@
     });
     if (cur.length) runs.push(cur);
     runs.forEach((r) => { if (r.reduce((s, x) => s + x.amt, 0) > 6) r.forEach((x) => { x.forceV = true; }); });
-    let c = 0, v = 0, o = 0, unset = 0;
-    items.forEach((x) => { if (x.t === 'o' || x.t === 'l') o += x.amt; else if (!x.t) unset += x.amt; else if (x.forceV || x.t === 'v') v += x.amt; else c += x.amt; });
-    const cE = Math.min(c, 21), spill = c - cE; v += spill;
-    const prevLeft = LV().prev.filter((p) => +p.y < Y).reduce((s, p) => s + Math.max(0, 24 - (+p.v || 0)), 0);
-    return { items, c: cE, spill, v, o, unset, cLeft: 21 - cE, vLeft: 24 - v, forced: items.some((x) => x.forceV), prevLeft };
+    let c = 0, v = 0, o = 0, unset = 0, pUsed = 0;
+    items.forEach((x) => { if (x.t === 'p') { pUsed += x.amt; o += x.amt; } else if (x.t === 'o' || x.t === 'l' || x.t === 'q') o += x.amt; else if (!x.t) unset += x.amt; else if (x.forceV || x.t === 'v') v += x.amt; else c += x.amt; });
+    const cRaw = c, vRaw = v, cE = Math.min(c, 21), spill = c - cE; v += spill;
+    const fw = firstWorkDay(Y), ap = DB.settings.appointDate;
+    const jBad = (ap && ap.slice(0, 4) === String(Y) && ap > fw) ? [] : items.filter((x) => x.d === fw && (x.t === 'c' || x.t === 'v') && !(x.amt === 0.5 && x.side === 'pm')).map((x) => x.d);
+    return { items, cRaw, vRaw, pUsed, jBad, c: cE, spill, v, o, unset, cLeft: 21 - cE, vLeft: 24 - v, forced: items.some((x) => x.forceV), prevLeft: 0 };
+  }
+  function firstYM() {
+    const L = LV(), c = [];
+    Object.keys(DB.entries).forEach((d) => c.push(d.slice(0, 7)));
+    L.log.forEach((x) => c.push(x.from.slice(0, 7)));
+    return c.length ? c.sort()[0] : '';
+  }
+  function needsConfirm(y) {
+    const L = LV(); if (L.yearOk[y] === true || L.prev.some((q) => +q.y === y)) return false;
+    const f = firstYM(); if (!f || +f.slice(0, 4) !== y || +f.slice(5, 7) <= 1) return false;
+    const ap = DB.settings.appointDate; if (ap && ap.slice(0, 4) === String(y) && ap.slice(0, 7) >= f) return false;
+    return true;
+  }
+  function yearCard() {
+    if (view.yrLater) return '';
+    const y = pastRows(new Date().getFullYear()).filter((r) => r.unc).map((r) => r.y)[0]; if (!y) return '';
+    return '<div class="card" style="border:2px solid var(--gold,#e8b53a)"><b>' + y + ' ට නිවාඩු සම්පූර්ණයෙන් ඇතුළත් කළාද?</b><p class="mute" style="margin:6px 0">ජනවාරි සිට ඔබ ගත් සියලු නිවාඩු ඇතුළත් කර ඇත්නම් "ඔව්" තෝරන්න. එවිට මේ වසර ඉතිරි විවේක ගණනයට ගනී.</p><div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn gold sm" data-a="yrok" data-y="' + y + '">ඔව්</button><button class="btn alt sm" data-a="yrfix">නැහැ, ඇතුළත් කරන්න</button><button class="btn alt sm" data-a="yrlater">පසුව</button></div></div>';
+  }
+  function pastRows(limY) {
+    const L = LV(), ys = new Set(), man = {};
+    Object.keys(DB.entries).forEach((d) => ys.add(+d.slice(0, 4)));
+    L.log.forEach((x) => { ys.add(+x.from.slice(0, 4)); ys.add(+x.to.slice(0, 4)); });
+    L.prev.forEach((p) => { if (+p.y > 0) { man[+p.y] = p; ys.add(+p.y); } });
+    const out = [];
+    Array.from(ys).filter((y) => y && y < limY).sort((a, b) => a - b).forEach((y) => {
+      const k = leaveCore(y), m = man[y];
+      const pAdd = leaveCore(y + 1).pUsed, live = y + 1 >= limY;
+      if (k.items.length || !m) out.push({ y, c: k.c, v: k.v, pAdd, live, auto: true, unc: needsConfirm(y) });
+      else out.push({ y, c: +m.c || 0, v: +m.v || 0, pAdd, live, auto: false });
+    });
+    return out;
+  }
+  function leaveCalc(Y) {
+    const k = leaveCore(Y);
+    k.prevLeft = pastRows(Y).filter((r) => !r.unc).reduce((q, r) => q + Math.max(0, 24 - r.v - r.pAdd), 0);
+    return k;
+  }
+  function minYM() {
+    const c = [], S = DB.settings, L = LV();
+    if (S.appointDate) c.push(S.appointDate.slice(0, 7));
+    Object.keys(DB.entries).forEach((d) => c.push(d.slice(0, 7)));
+    L.log.forEach((x) => c.push(x.from.slice(0, 7)));
+    return c.length ? c.sort()[0] : '';
   }
   function leaveSection() {
     const L = LV();
@@ -579,7 +720,7 @@
       '<div class="f"><span>දක්වා (එක් දවසක් හෝ වරුවක් නම් හිස්ව තබන්න)</span>' + dateSel('lvTo', todayStr(), null, true) + '</div>' +
       '<label class="sw"><input type="checkbox" id="lvSh"><span>පළමු දවසේ හවස් වරුව පමණි (උදේ සේවයේ, හවසට නිවාඩු)</span></label>' +
       '<label class="sw"><input type="checkbox" id="lvEh"><span>අවසන් දවසේ උදේ වරුව පමණි (උදේ නිවාඩු, හවසට සේවය)</span></label>' +
-      '<label class="f"><span>වර්ගය</span><select id="lvType"><option value="c">අනියම්</option><option value="v">විවේක</option><option value="o">රාජකාරි</option><option value="l">හිලව්</option></select></label>' +
+      '<label class="f"><span>වර්ගය</span><select id="lvType"><option value="c">අනියම්</option><option value="v">විවේක</option><option value="p">පසුගිය වසරේ ඉතිරි විවේක</option><option value="o">රාජකාරි</option><option value="l">හිලව්</option><option value="q">ඉකුත් නිවාඩු</option></select></label>' +
       '<button class="btn alt block" data-a="lvadd">+ නිවාඩුවක් එක් කරන්න</button></div>';
     h += '<div class="card"><h2>හිලව් නිවාඩු සඳහා ඉතිරි කරගත් දින</h2><p class="mute" style="margin-top:0">ඇප් එක භාවිතා කිරීමට පෙර හිලව් නිවාඩු වෙනුවෙන් ඉතිරි කරගත් සෙනසුරාදා / ඉරිදා / ර.ප්‍ර.නි. දින මෙතැනින් එක් කරන්න.</p>' +
       (L.lieuLog || []).slice().sort((a, b) => (a.d < b.d ? -1 : 1)).map((x) => '<div class="row" style="gap:6px;margin-bottom:8px;align-items:center"><div style="flex:1"><b>' + x.d.replace(/-/g, '.') + '</b> ' + DAYS_S[wd(x.d)] + '</div><button class="btn alt sm" data-a="lvldel" data-d="' + x.d + '">✕</button></div>').join('') +
@@ -592,6 +733,7 @@
   }
   function leaveTableHtml(Y0) {
     const Y = Y0, k = leaveCalc(Y), H0 = H();
+    const pmn = LV().prev.find((q) => +q.y === Y), manual = !!(pmn && Y < new Date().getFullYear() && !k.items.length);
     const grp = [];
     const nextWd = (a, b) => { let n = OT.addDays(a, 1); while (OT.dayTypeOf(n, H0) !== 'weekday' && n < b) n = OT.addDays(n, 1); return n === b; };
     k.items.forEach((x) => {
@@ -603,19 +745,25 @@
     const md = (d) => d.slice(5).replace('-', '.');
     const cell = 'border:1px solid var(--line);padding:5px 3px;text-align:center;font-size:12px';
     let t = '<table style="border-collapse:collapse;width:100%;table-layout:fixed"><thead><tr style="background:var(--card)"><th style="' + cell + '" colspan="2">දිනය</th><th style="' + cell + ';width:15%" rowspan="2">අනියම්</th><th style="' + cell + ';width:15%" rowspan="2">විවේක</th><th style="' + cell + ';width:15%" rowspan="2">වෙනත්</th><th style="' + cell + ';width:25%" rowspan="2">විස්තරය</th></tr><tr style="background:var(--card)"><th style="' + cell + '">සිට</th><th style="' + cell + '">දක්වා</th></tr></thead><tbody>';
+    const hb = (x) => x.amt !== 0.5 ? '' : (x.side === 'am' ? ';background:linear-gradient(to bottom,rgba(245,158,11,.6) 50%,transparent 50%)' : x.side === 'pm' ? ';background:linear-gradient(to bottom,transparent 50%,rgba(37,99,235,.5) 50%)' : ';background:rgba(147,51,234,.4)');
     grp.forEach((g) => {
       const n = g.items.reduce((s, x) => s + x.amt, 0), f = g.items[0], desc = [];
-      if (g.et === 'o') desc.push('D/L'); else if (g.et === 'l') desc.push('L/L' + (f.lieu ? ' (' + f.lieu.replace(/-/g, '.') + ')' : '')); else if (g.et === '?') desc.push(fmtL(n) + ' - වර්ගය ?');
+      if (g.et === 'p') desc.push(String(+f.d.slice(0, 4) - 1)); else if (g.et === 'q') desc.push('ඉකුත් නිවාඩු'); else if (g.et === 'o') desc.push('D/L'); else if (g.et === 'l') desc.push('L/L' + (f.lieu ? ' (' + f.lieu.replace(/-/g, '.') + ')' : '')); else if (g.et === '?') desc.push('<span style="color:#d97706;font-weight:600">' + fmtL(n) + ' - වර්ගය ?</span>');
       if (g.items.some((x) => x.late)) desc.push('ප්‍රමාද');
-      t += '<tr data-a="lvgrp" data-days="' + g.items.map((x) => x.d + ':' + x.amt).join(',') + '" style="cursor:pointer"><td style="' + cell + '">' + md(f.d) + '</td><td style="' + cell + '">' + (g.items.length > 1 ? md(g.last.d) : '') + '</td><td style="' + cell + '">' + (g.et === 'c' ? fmtL(n) : '') + '</td><td style="' + cell + '">' + (g.et === 'v' ? fmtL(n) : '') + '</td><td style="' + cell + '">' + (g.et === 'o' || g.et === 'l' ? fmtL(n) : '') + '</td><td style="' + cell + ';text-align:left;font-size:11px">' + desc.join(' · ') + '</td></tr>';
+      t += '<tr data-a="lvgrp" data-days="' + g.items.map((x) => x.d + ':' + x.amt).join(',') + '" style="cursor:pointer"><td style="' + cell + hb(f) + '">' + md(f.d) + '</td><td style="' + cell + (g.items.length > 1 ? hb(g.last) : '') + '">' + (g.items.length > 1 ? md(g.last.d) : '') + '</td><td style="' + cell + '">' + (g.et === 'c' ? fmtL(n) : '') + '</td><td style="' + cell + '">' + (g.et === 'v' ? fmtL(n) : '') + '</td><td style="' + cell + '">' + (g.et === 'o' || g.et === 'l' || g.et === 'p' || g.et === 'q' ? fmtL(n) : '') + '</td><td style="' + cell + ';text-align:left;font-size:11px">' + desc.join(' · ') + '</td></tr>';
     });
-    if (!grp.length) t += '<tr><td style="' + cell + '" colspan="6">නිවාඩු සටහන් නැත.</td></tr>';
+    if (!grp.length && !manual) t += '<tr><td style="' + cell + '" colspan="6">නිවාඩු සටහන් නැත.</td></tr>';
     t += '<tr><td style="' + cell + ';font-weight:700" colspan="2">එකතුව</td><td style="' + cell + ';color:#dc2626;font-weight:700">' + (fmtL(k.c) || '0') + '</td><td style="' + cell + ';color:#dc2626;font-weight:700">' + (fmtL(k.v) || '0') + '</td><td style="' + cell + '">' + (fmtL(k.o) || '0') + '</td><td style="' + cell + '"></td></tr>' +
       '<tr><td style="' + cell + '" colspan="2">ඉතිරි (21 / 24)</td><td style="' + cell + '">' + (fmtL(k.cLeft) || '0') + '</td><td style="' + cell + '">' + (k.vLeft < 0 ? '-' : '') + (fmtL(Math.abs(k.vLeft)) || '0') + '</td><td style="' + cell + '"></td><td style="' + cell + '"></td></tr></tbody></table>';
-    return '<div class="row sb" style="margin-bottom:10px;gap:6px"><span></span><div class="row" style="gap:8px;align-items:center"><button class="btn alt sm" data-a="lvypg" data-d="-1">‹</button><b style="font-size:17px">' + Y + '</b><button class="btn alt sm" data-a="lvypg" data-d="1">›</button></div></div>' + t +
+    if (manual) {
+      const mc = 'border:1px solid var(--line);padding:8px 4px;text-align:center;font-size:14px';
+      t = '<div class="mute" style="margin-bottom:6px;font-size:12px">SETTINGS හි ඇතුළත් කළ ගණන</div><table style="border-collapse:collapse;width:100%;table-layout:fixed"><thead><tr style="background:var(--card)"><th style="' + mc + '">අනියම්</th><th style="' + mc + '">විවේක</th><th style="' + mc + ';color:#2563eb">ඉතිරි විවේක</th></tr></thead><tbody><tr><td style="' + mc + ';font-weight:700">' + (fmtL(+pmn.c) || '0') + '</td><td style="' + mc + ';font-weight:700">' + (fmtL(+pmn.v) || '0') + '</td><td style="' + mc + ';font-weight:700;color:#2563eb">' + (fmtL(Math.max(0, 24 - (+pmn.v || 0))) || '0') + '</td></tr></tbody></table>';
+      return '<div class="row sb" style="margin-bottom:10px;gap:6px"><span></span><div class="row" style="gap:8px;align-items:center"><button class="btn alt sm" data-a="lvypg" data-d="-1"' + (minYM() && Y <= +minYM().slice(0, 4) ? ' disabled style="opacity:.35"' : '') + '>‹</button><b style="font-size:17px">' + Y + '</b><button class="btn alt sm" data-a="lvypg" data-d="1">›</button></div></div>' + t;
+    }
+    return '<div class="row sb" style="margin-bottom:10px;gap:6px"><span></span><div class="row" style="gap:8px;align-items:center"><button class="btn alt sm" data-a="lvypg" data-d="-1"' + (minYM() && Y <= +minYM().slice(0, 4) ? ' disabled style="opacity:.35"' : '') + '>‹</button><b style="font-size:17px">' + Y + '</b><button class="btn alt sm" data-a="lvypg" data-d="1">›</button></div></div>' + t +
       (k.spill ? '<p class="mute" style="margin:8px 0 0">අනියම් 21 ඉක්මවූ ' + fmtL(k.spill) + ' විවේකයෙන් අඩු කර ඇත.</p>' : '') +
       (k.vLeft < 0 ? '<p class="mute" style="margin:8px 0 0">' + (k.prevLeft ? 'පෙර වර්ෂවල ඉතිරි විවේක: ' + fmtL(k.prevLeft) + '.' : 'පෙර වර්ෂවල ඉතිරි විවේක ඇත්නම් SETTINGS → නිවාඩු හි ඇතුළත් කරන්න.') + '</p>' : '') +
-      '<p class="mute" style="margin:8px 0 0">D/L = රාජකාරි නිවාඩු · L/L = හිලව් නිවාඩු</p><p class="mute" style="margin:4px 0 0">👆 පේළියක් ඔබලා ඒ නිවාඩුවේ දවස් වල වර්ගය වෙනස් කරන්න.</p>';
+      '<p class="mute" style="margin:8px 0 0">D/L = රාජකාරි නිවාඩු · L/L = හිලව් නිවාඩු</p><p class="mute" style="margin:4px 0 0;font-size:12px"><span style="display:inline-block;width:14px;height:14px;vertical-align:middle;border:1px solid var(--line);background:linear-gradient(to bottom,rgba(245,158,11,.6) 50%,transparent 50%)"></span> උදේ වරුව (උඩ කොටස) · <span style="display:inline-block;width:14px;height:14px;vertical-align:middle;border:1px solid var(--line);background:linear-gradient(to bottom,transparent 50%,rgba(37,99,235,.5) 50%)"></span> හවස් වරුව (පහළ කොටස) · <span style="display:inline-block;width:14px;height:14px;vertical-align:middle;border:1px solid var(--line);background:rgba(147,51,234,.4)"></span> අතරමඟ / දෙකම</p><p class="mute" style="margin:4px 0 0">👆 පේළියක් තෝරලා ඒ නිවාඩුවේ වර්ගය වෙනස් කල හැක.</p>';
   }
   function lieuList() {
     const L = LV(), H0 = H(), today = todayStr(), since = L.lieuSince || today, out = [];
@@ -634,12 +782,17 @@
     const ls = view.ls || 'year', L = LV(), thisY = new Date().getFullYear();
     let h = '<div class="seg stabs">' + [['year', String(thisY)], ['past', 'ඉකුත් නිවාඩු'], ['lieu', 'හිලව් ඉතිරි']].map(([k, n]) => '<button class="' + (k === ls ? 'on' : '') + '" data-a="lstab" data-s="' + k + '">' + n + '</button>').join('') + '</div>';
     const cell = 'border:1px solid var(--line);padding:6px 4px;text-align:center;font-size:13px';
-    if (ls === 'year') { if (!view.lvY) view.lvY = thisY; h += '<div class="card" style="padding:10px 6px;overflow-x:auto">' + leaveTableHtml(view.lvY) + '</div>'; }
+    if (ls === 'year') {
+      if (!view.lvY) view.lvY = thisY;
+      h += '<div class="card" style="padding:10px 6px;overflow-x:auto">' + leaveTableHtml(view.lvY) + '</div>';
+    }
     else if (ls === 'past') {
-      const rows = L.prev.slice().sort((a, b) => b.y - a.y);
-      h += '<div class="card"><h2>ඉකුත් නිවාඩු</h2><table style="border-collapse:collapse;width:100%"><thead><tr style="background:var(--card)"><th style="' + cell + '">වර්ෂය</th><th style="' + cell + '">අනියම්</th><th style="' + cell + '">විවේක</th></tr></thead><tbody>' +
-        (rows.length ? rows.map((p) => '<tr><td style="' + cell + '">' + esc(p.y) + '</td><td style="' + cell + '">' + (fmtL(+p.c) || '0') + '</td><td style="' + cell + '">' + (fmtL(+p.v) || '0') + '</td></tr>').join('') : '<tr><td style="' + cell + '" colspan="3">සටහන් නැත.</td></tr>') + '</tbody></table>' +
-        '<p class="mute" style="margin:10px 0 0">පෙර වර්ෂවල ගත් නිවාඩු SETTINGS → නිවාඩු පිටුවෙන් ඇතුළත් කරන්න.</p><button class="btn alt block" style="margin-top:8px" data-a="lvgoset">SETTINGS → නිවාඩු ➜</button></div>';
+      h += yearCard();
+      const rows = pastRows(thisY), tc = rows.reduce((q, r) => q + r.c, 0), tv = rows.reduce((q, r) => q + r.v + r.pAdd, 0), tl = rows.filter((r) => !r.unc).reduce((q, r) => q + Math.max(0, 24 - r.v - r.pAdd), 0);
+      const lc = 'color:#2563eb;font-weight:700';
+      h += '<div class="card"><h2>ඉකුත් නිවාඩු</h2><table style="border-collapse:collapse;width:100%"><thead><tr style="background:var(--card)"><th style="' + cell + '">වර්ෂය</th><th style="' + cell + '">අනියම්</th><th style="' + cell + '">විවේක</th><th style="' + cell + ';' + lc + '">ඉතිරි විවේක</th></tr></thead><tbody>' +
+        (rows.length ? rows.map((p) => '<tr' + (p.auto ? ' data-a="lvyr" data-y="' + p.y + '" style="cursor:pointer"' : '') + '><td style="' + cell + '">' + esc(p.y) + '</td><td style="' + cell + '">' + (fmtL(+p.c) || '0') + '</td><td style="' + cell + '">' + (p.pAdd && p.live ? (fmtL(+p.v) || '0') + ' <b style="color:#2563eb">+' + fmtL(p.pAdd) + '</b>' : (fmtL(+p.v + p.pAdd) || '0')) + '</td><td style="' + cell + ';' + lc + '">' + (p.unc ? '<span style="color:#d97706">?</span>' : (p.pAdd && p.live ? (fmtL(Math.max(0, 24 - p.v)) || '0') + ' <b style="color:#dc2626">−' + fmtL(p.pAdd) + '</b>' : (fmtL(Math.max(0, 24 - p.v - p.pAdd)) || '0'))) + '</td></tr>').join('') + '<tr><td style="' + cell + ';font-weight:700">එකතුව</td><td style="' + cell + ';font-weight:700">' + (fmtL(tc) || '0') + '</td><td style="' + cell + ';font-weight:700">' + (fmtL(tv) || '0') + '</td><td style="' + cell + ';' + lc + '">' + (fmtL(tl) || '0') + '</td></tr>' : '<tr><td style="' + cell + '" colspan="4">සටහන් නැත.</td></tr>') + '</tbody></table>' +
+        '<p class="mute" style="margin:10px 0 0">ඇප් එකේ සටහන් ඇති වර්ෂ ස්වයංක්‍රීයව ගණනය වේ (පේළියක් තෝරා ඒ වර්ෂයේ සියලු නිවාඩු බලන්න). ඒවා හැර පෙර වර්ෂවල ගත් නිවාඩු SETTINGS → නිවාඩු පිටුවෙන් ඇතුළත් කරන්න.</p><button class="btn alt block" style="margin-top:8px" data-a="lvgoset">SETTINGS → නිවාඩු ➜</button></div>';
     } else {
       const li = lieuList();
       h += '<div class="card"><h2>හිලව් නිවාඩු සඳහා ඉතිරි කරගත් දින</h2><table style="border-collapse:collapse;width:100%"><thead><tr style="background:var(--card)"><th style="' + cell + '">දිනය</th><th style="' + cell + '">පැමිණීම</th><th style="' + cell + '">පිටවීම</th><th style="' + cell + '">නිවාඩුව</th></tr></thead><tbody>' +
@@ -667,9 +820,10 @@
     let h = '<div class="seg stabs">' + STABS.map(([k, n]) => '<button class="' + (k === st ? 'on' : '') + '" data-a="stab" data-s="' + k + '">' + n + '</button>').join('') + '</div>';
     if (st === 'me') {
       if (!Number(DB.settings.baseSalary) && !DB.settings.name && !Object.keys(DB.entries || {}).length && !Object.keys(DB.claims || {}).length) h += '<div class="card" style="border:2px solid #e8b53a"><p style="margin:0"><b>කලින් ගත් Backup File එකක් තියෙනවා නම් එයින් </b><button class="btn gold sm" data-a="restorepick" style="display:inline-block;vertical-align:baseline">Restore කරන්න</button></p></div>';
-      h += '<div class="card"><h2>පුද්ගලික තොරතුරු</h2>' + fld('නම', 'name', 'text') + desigField() + '<label class="f"><span>සේවා ස්ථානය</span><input type="text" value="' + esc(STATION) + '" readonly disabled></label>' + fld('වැටුප් අංකය', 'salaryNo', 'text') + fld('මූලික වැටුප (රු.)', 'baseSalary', 'number') + '</div>';
-      h += '<div class="card"><h2>පොදු 35 අ වවුචරය</h2>' + fld('ගෙවීම් ශාඛාව', 'payUnit', 'text') +
+      h += '<div class="card"><h2>පුද්ගලික තොරතුරු</h2>' + fld('නම', 'name', 'text') + desigField() + apptField() + (isAdmin() ? fld('සේවා ස්ථානය (Admin)', 'station', 'text') : STATIONS.length > 1 ? '<label class="f"><span>සේවා ස්ථානය</span><select data-c="stn">' + STATIONS.map((x) => '<option value="' + esc(x) + '"' + (x === stn() ? ' selected' : '') + '>' + esc(x) + '</option>').join('') + '</select></label>' : '<label class="f"><span>සේවා ස්ථානය</span><input type="text" value="' + esc(stn()) + '" readonly disabled></label>') + fld('වැටුප් අංකය', 'salaryNo', 'text') + fld('මූලික වැටුප (රු.)', 'baseSalary', 'number') + '</div>';
+      h += '<div class="card" id="v35card"><h2>පොදු 35 අ වවුචරය</h2>' + fld('ගෙවීම් ශාඛාව', 'payUnit', 'text') +
         fld('විෂය සංකේතය (උදා: AA, AB)', 'subjectCode', 'text') +
+        '<label class="sw"><input type="checkbox" ' + (S.printUnits ? 'checked' : '') + ' data-c="units"><span>වවුචරයේ "මාසයට අදාල වැඩ ඒකක සියල්ල අවසන් කර ඇත." වාක්‍යය මුද්‍රණය කරන්න</span></label>' +
         area('අතිකාල රාජකාරි විස්තරය', 'workDesc', 6, 'දිගු විස්තරයක් නම් කොටස් වශයෙන් අනු අංක යටතේ ලියන්න (1. ... 2. ...). Enter ඔබා නව පේළියක් ආරම්භ කරන්න. හිස් නම් වවුචරයේ විෂය සංකේත වාක්‍යය පමණක් මුද්‍රණය වේ. අතින් ටයිප් නොකර, මුද්‍රිත ලැයිස්තුව Google Lens එකෙන් Copy කරලා මෙතනට Paste කරන්නත් පුළුවන්.') + '</div>';
     } else if (st === 'pay') {
       h += '<div class="card"><h2>OT සහ PH ගණනය කිරීමේ අනුපාත</h2>' +
@@ -697,12 +851,12 @@
         '<div class="f"><span>මතක් කල යුතු වේලාව</span>' + tsel('rem', S.reminderTime || '20:00') + '</div>' +
         '<button class="btn alt sm" data-a="notif">ALLOW NOTIFICATIONS</button>' +
         '<p class="mute" style="margin-bottom:0">ඇප් එක විවෘතව තිබෙන විට වේලාව පැමිණි විට දැනුම්දීමක් සහ බැනරයක් පෙන්වයි.</p></div>';
-      h += '<div class="card"><h2>DATA BACKUP/RESTORE</h2><div class="row" style="flex-wrap:wrap"><button class="btn sm" data-a="backup">BACKUP</button>' +
+      h += '<div class="card" id="bkcard"><h2>DATA BACKUP/RESTORE</h2><div class="row" style="flex-wrap:wrap"><button class="btn sm" data-a="backup">BACKUP</button>' +
         '<label class="btn alt sm" style="cursor:pointer">RESTORE FROM BACKUP FILE<input type="file" accept="application/json,.json,text/plain,.txt" id="restore" hidden></label></div>' +
-        '<p class="mute" style="margin-bottom:0">Google Chrome එකේ දත්ත මැකුවොත් ඇප් එකේ දත්ත නැති වේ, ඒ නිසා දින 03කට වතාවක්වත් BACKUP එකක් ගන්න.</p></div>';
+        apkTxt('<p class="mute" style="margin-bottom:0">Google Chrome එකේ දත්ත මැකුවොත් ඇප් එකේ දත්ත නැති වේ, ඒ නිසා දින 03කට වතාවක්වත් BACKUP එකක් ගන්න.</p></div>');
       h += '<!--OUT-->';
       h += '<div class="card" style="text-align:center;margin-top:12px"><div style="display:flex;justify-content:center;margin-bottom:10px">' + nrLogo(72) + '</div>' +
-        '<button class="btn block" data-a="aboutapp">About App</button><div id="aboutAppBox" style="display:none;margin:10px 0;text-align:left"><div style="font-weight:700">Duty Desk · Version 2.0</div><div class="mute" style="font-size:12px">අතිකාල · දීමනා · නිවාඩු</div><div class="mute" style="margin-top:6px;line-height:1.6">' + lg(NOTE_SI, NOTE_EN) + '<div style="font-weight:700;margin-top:14px;text-align:center">Made by Nalin Ranasinghe</div><div class="mute" style="font-size:11px;text-align:center">with Claude.ai</div></div></div>';
+        '<button class="btn block" data-a="aboutapp">About App</button><div id="aboutAppBox" style="display:none;margin:10px 0;text-align:left"><div style="font-weight:700" data-a="vtap">Duty Desk · Version 2.0' + (isAdmin() ? ' · 🔓' : '') + '</div><div class="mute" style="font-size:12px">අතිකාල · දීමනා · නිවාඩු</div><div class="mute" style="margin-top:6px;line-height:1.6">' + lg(NOTE_SI, NOTE_EN) + '<div style="font-weight:700;margin-top:14px;text-align:center;color:#D97706">Made by Nalin Ranasinghe</div><div style="font-size:11px;text-align:center;color:#3B82F6;font-weight:600">with Claude.ai</div></div></div>';
     }
     return h;
   }
@@ -724,7 +878,7 @@
     const li = (arr) => '<ul>' + arr.map((x) => '<li>' + linkHelp(x) + '</li>').join('') + '</ul>';
     let h = '<div class="row sb" style="margin-bottom:10px"><b>' + lg('භාවිතයට උපදෙස්', 'User guide') + '</b>' + (EN_ON ? '<div class="seg" style="margin:0;width:170px"><button class="' + (LANG() === 'si' ? 'on' : '') + '" data-a="setlang" data-l="si">සිංහල</button><button class="' + (LANG() === 'en' ? 'on' : '') + '" data-a="setlang" data-l="en">English</button></div>' : '') + '</div>';
     h += sec(lg('1. ආරම්භ කිරීම', '1. Getting started'), li([].concat(DB.settings.viaBrowser && !(window.matchMedia && matchMedia('(display-mode: standalone)').matches) && navigator.standalone !== true ? [lg('Chrome වල ⋮ Menu → "ඇප් එකක් ලෙස ෆෝන් එකට දාගන්න (Install app)" තෝරන්න. එවිට ඇප් එක ෆෝන් එකේ අයිකනයක් ලෙස එයි, අන්තර්ජාලය නැතිවත් ක්‍රියා කරයි.', 'In Chrome open the ⋮ menu and tap "Install app". The app is added to your home screen and works offline.')] : [], [
-      lg('නම, තනතුර, සේවා ස්ථානය සහ වැටුප් අංකය ඇතුළත් කරන්න. (වවුචරයට මුද්‍රණය වේ). SETTINGS → පුද්ගලික', 'Settings → Personal: enter your name, designation, service station and salary number (printed on the vouchers).'),
+      lg('නම, තනතුර, මුල් පත්වීමේ දිනය, සේවා ස්ථානය සහ වැටුප් අංකය ඇතුළත් කරන්න. (වවුචරයට මුද්‍රණය වේ). SETTINGS → පුද්ගලික', 'Settings → Personal: enter your name, designation, date of first appointment, service station and salary number (printed on the vouchers).'),
       lg('මූලික වැටුප, OT සහ දීමනා ගණනය කරන අනුපාත (÷200/240, ÷30) සහ රාජකාරි වේලාවන් පරීක්ෂා කරන්න. SETTINGS → වැටුප් / නීති', 'Settings → Pay / Rules: set your basic salary, the OT and allowance divisors (÷200/240, ÷30/20) and the normal duty times.'),
       lg('SETTINGS → පුද්ගලික → "අතිකාල රාජකාරි විස්තරය" ඇතුලත් කරන්න. අවශ්‍ය නම් අතින් ටයිප් නොකර මුද්‍රිත ලැයිස්තුවක් Copy කර Paste කළ හැක. [ෆෝන් එකේ Google Lens (හෝ Google ඇප්) මඟින් අවශ්‍ය කොටස "Copy text" කර "අතිකාල රාජකාරි විස්තරය" කොටුවේ "Paste" කරන්න. අවශ්‍ය නම් වෙනස් කර SAVE කරන්න.]', 'Settings → Personal: enter the overtime work description. You may copy and paste a printed list instead of typing (Google Lens → Copy text → Paste, then SAVE).')])) + (Number(DB.settings.baseSalary) ? '' : '<button class="btn gold block" data-a="gotoprofile" style="margin-top:8px">SETTINGS → පුද්ගලික ➜</button>'));
     h += sec(lg('2. දිනපතා සටහන් කිරීම', '2. Daily entries'), li([
@@ -732,8 +886,8 @@
       lg('එක් වේලාවක් පමණක් ඇතුළත් කර SAVE කරන්නත්, අනෙක් වේලාව පසුව ඇතුලත් කරන්නත් පුළුවන් (අසම්පූර්ණ දින ලකුණු වේ).', 'You may save only one time and add the other later (such days are marked incomplete).'),
       lg('පෙර දිනයක් සඳහා "වෙනත් දිනයක් තෝරන්න" හෝ "මාසය" පිටුවෙන් දිනය CLICK කර වේලාවන් ඇතුළත් කරන්න. සේවයට නොපැමිණි දිනයක සාමාන්‍ය දවසක නම් "නිවාඩු" හෝ විවේක දිනයක නම් "OFF DAY" ලෙස සලකුණු කරන්න.', 'For an earlier date tap "Pick another date" or open the Month tab and tap the day. Mark leave days as "Leave".'),
       lg('රාත්‍රී සේවය නම් "රාත්‍රී සේවය" ඔන් කර, පිටවීම ඊළඟ දවසේ වේලාව ඇතුළත් කරන්න.', 'For overnight duty switch on "Overnight duty" and enter the departure time of the next day.'),
-      lg('සුරැකි දවසක් "මාසය" පිටුවෙන් හෝ දින දර්ශනයෙන් නැවත ඔබන විට "මේ දවසේ සටහන් දැනටමත් Save වී ඇත. වෙනස් කරන්න අවශ්‍යද?" කියා අසයි. වෙනස් කරන්න නම් Yes ඔබන්න.', 'සුරැකි දවසක් "මාසය" පිටුවෙන් හෝ දින දර්ශනයෙන් නැවත ඔබන විට "මේ දවසේ සටහන් දැනටමත් Save වී ඇත. වෙනස් කරන්න අවශ්‍යද?" කියා අසයි. වෙනස් කරන්න නම් Yes ඔබන්න.'),
-      lg('පැමිණීම / පිටවීම වේලාව තෝරන කවුළුවේ ඉහළින් දිනය (උදා: Nov 28) පෙන්වයි. පළමුව පැය තෝරන්න, ඉන්පසු විනාඩි කවුළුවට යයි; නැවත යාමට "‹ පැය" හෝ "විනාඩි ›" ඔබන්න.', 'පැමිණීම / පිටවීම වේලාව තෝරන කවුළුවේ ඉහළින් දිනය (උදා: Nov 28) පෙන්වයි. පළමුව පැය තෝරන්න, ඉන්පසු විනාඩි කවුළුවට යයි; නැවත යාමට "‹ පැය" හෝ "විනාඩි ›" ඔබන්න.'),
+      lg('සුරැකි දවසක් "මාසය" පිටුවෙන් හෝ දින දර්ශනයෙන් නැවත ඔබන විට "මේ දවසේ සටහන් දැනටමත් Save වී ඇත. වෙනස් කරන්න අවශ්‍යද?" කියා අසයි. වෙනස් කරන්න නම් Yes තෝරන්න.', 'සුරැකි දවසක් "මාසය" පිටුවෙන් හෝ දින දර්ශනයෙන් නැවත ඔබන විට "මේ දවසේ සටහන් දැනටමත් Save වී ඇත. වෙනස් කරන්න අවශ්‍යද?" කියා අසයි. වෙනස් කරන්න නම් Yes තෝරන්න.'),
+      lg('පැමිණීම / පිටවීම වේලාව තෝරන කවුළුවේ ඉහළින් දිනය (උදා: Nov 28) පෙන්වයි. පළමුව පැය තෝරන්න, ඉන්පසු විනාඩි කවුළුවට යයි; නැවත යාමට "‹ පැය" හෝ "විනාඩි ›" තෝරන්න.', 'පැමිණීම / පිටවීම වේලාව තෝරන කවුළුවේ ඉහළින් දිනය (උදා: Nov 28) පෙන්වයි. පළමුව පැය තෝරන්න, ඉන්පසු විනාඩි කවුළුවට යයි; නැවත යාමට "‹ පැය" හෝ "විනාඩි ›" තෝරන්න.'),
       lg('යම් දවසක OT හෝ දීමනා ගන්නේ නැත්නම් දවසේ කවුළුවේ "අද OT / දීමනා ගන්නේ නැත" ටික් කරන්න. වවුචර් සකසන විට විශේෂ දින කවුළුවේ ඒ දවස ටික් වී පෙනේ; එහිදී උදේ OT පමණක්, හවස OT පමණක්, දීමනාව නොගැනීම, OT / දීමනා දෙකම නොගැනීම හෝ හිලව් නිවාඩුවකට ඉතිරි කිරීම තෝරන්න.', 'යම් දවසක OT හෝ දීමනා ගන්නේ නැත්නම් දවසේ කවුළුවේ "අද OT / දීමනා ගන්නේ නැත" ටික් කරන්න. වවුචර් සකසන විට විශේෂ දින කවුළුවේ ඒ දවස ටික් වී පෙනේ; එහිදී උදේ OT පමණක්, හවස OT පමණක්, දීමනාව නොගැනීම, OT / දීමනා දෙකම නොගැනීම හෝ හිලව් නිවාඩුවකට ඉතිරි කිරීම තෝරන්න.'),
       lg('දිනපතා පැමිණීම / පිටවීම සටහන් කිරීමට මතක් කල යුතු වේලාව තෝරා Notifications Allow කරන්න.', 'Choose the daily reminder time and tap Notifications Allow.')]) + (view.guideBtn ? '<button class="btn gold block" data-a="guidehome" style="margin-top:10px">' + lg('මුල් පිටුවට යන්න', 'Go to Home') + '</button>' : ''));
     h += sec(lg('1. ගණනය කරන නීති (සාරාංශය)', '3. Calculation rules (summary)'), li([
@@ -756,7 +910,7 @@
       lg('2026 සහ 2027 රජයේ ප්‍රසිද්ධ නිවාඩු දින ඇතුළත්ය. ඉන් පසු වසර වල සිංහල අවුරුදු (අප්‍රේල් 13, 14), මැයි 1, නත්තල, පෙබරවාරි 4 ස්වයංක්‍රීයව ඇතුළත් වේ; පොහොය දින ඇතුළු අනෙක් දින එක් කළ යුතුය.', 'Public holidays for 2026 and 2027 are built in. After that only fixed-date holidays (Apr 13/14, May 1, Feb 4, Dec 25) are added automatically; add Poya days and others yourself.'),
       lg('අමතර නිවාඩුවක් ප්‍රකාශයට පත් වුවහොත් SETTINGS → PUBLIC HOLIDAYS වලින් එක් කරන්න, අනවශ්‍ය දිනයක් ඉවත් කරන්න. නැතිනම් ඇප් එකේ අලුත් අනුවාදයක් ලැබෙන තෙක් බලන්න.', 'If the government announces an extra holiday, add it in Settings → Public holidays; you can also remove a day.')]));
     h += sec(lg('6. දත්ත ආරක්ෂාව සහ යාවත්කාලීන කිරීම', '7. Data safety and updating'), li([
-      lg('ඔබේ දත්ත ඇත්තේ ෆෝන් එකේ Google Chrome තුළ පමණි, Google Chrome එකේ දත්ත මැකුවොත් ඇප් එකේ දත්ත නැති වේ. වරින් වර SETTINGS → ඇප් → "BACKUP එකක් ගන්න" මගින් දින 03කට වතාවක්වත් BACKUP එකක් ගන්න. එසේ නැතිනම් දින 03කට වතාවක් මුල් පිටුවේ එන "Backup එකක් ගන්න පණිවිඩය" අනුව පහත පරිදි කටයුතු කරන්න.', 'Your data is stored only inside Chrome on this phone. Take a backup regularly from Settings → App, or follow the Home-page backup reminder as below.'),
+      lg(apkTxt('ඔබේ දත්ත ඇත්තේ ෆෝන් එකේ Google Chrome තුළ පමණි, Google Chrome එකේ දත්ත මැකුවොත් ඇප් එකේ දත්ත නැති වේ. වරින් වර SETTINGS → ඇප් → "BACKUP එකක් ගන්න" මගින් දින 03කට වතාවක්වත් BACKUP එකක් ගන්න. එසේ නැතිනම් දින 03කට වතාවක් මුල් පිටුවේ එන "Backup එකක් ගන්න පණිවිඩය" අනුව පහත පරිදි කටයුතු කරන්න.'), 'Your data is stored only inside Chrome on this phone. Take a backup regularly from Settings → App, or follow the Home-page backup reminder as below.'),
       lg('Backup to Phone : Phone → Downloads වලට Save වේ. අලුත්ම 5ක් පමණ තබාගෙන පරණ ඒවා අතින් මකන්න.', 'Backup to Phone: saved to Downloads. Keep about the newest 5 and delete old ones by hand.'),
       lg('Share : WhatsApp, Google Drive, email, Telegram වගේ තැනකට කෙලින්ම යවන්න පුළුවන් share කවුළුව විවෘත වෙනවා, ෆෝන් එක නැති වුණොත් හෝ reset කළොත් Downloads වල ගොනුවත් නැති වෙනවා. ඒ නිසා ගොනුව වෙන තැනකටත් යවන එක ආරක්ෂිතයි.', 'Share: opens the share sheet so you can send the file to WhatsApp, Google Drive, email or Telegram; a copy outside the phone is safer.'),
       lg('ඇප් එකේ අලුත් අනුවාදයක් එකතු කලොත් දැනට තිබෙන දත්ත වෙනසක් නොවී පවතී. දත්ත හිස් උනොත් ආසන්නතම BACKUP FILE එකකින් RESTORE කරගන්න.', 'Upload new versions of the app to the same site (the Deploys page on Netlify). A new site shows empty data; if that happens restore your backup file.'), lg('Backup file නමේ මුලින් වෙලාව සහ දිනය ඇත (උදා: 09.33-2026-11-28-OT-backup). එබැවින් අලුත්ම එක පහසුවෙන් හඳුනාගත හැක.', 'Backup file නමේ මුලින් වෙලාව සහ දිනය ඇත (උදා: 09.33-2026-11-28-OT-backup). එබැවින් අලුත්ම එක පහසුවෙන් හඳුනාගත හැක.')]));
@@ -776,6 +930,7 @@
       lg('දවසේ නියමිත රාජකාරි කාලය සම්පූර්ණ කළ යුතුය. ප්‍රමාදයක් හෝ කෙටි / වරුවක නිවාඩුවක් නිසා අඩු වූ කාලය ඒ දවසේ කළ මුළු OT කාලයෙන් (උදේ + හවස + රාත්‍රි) අඩු කර, ඉතිරි කාලයට පමණක් ගෙවයි. ඉතිරි කාලයටත් අවම නීති (එක් පැත්තකට විනාඩි 30, දවසට පැය 1, විනාඩි 15 කොටස්) යෙදේ. උදා: OT පැය 2¼ න් කෙටි නිවාඩුවක් (1½) අඩු කළ විට ඉතිරි විනාඩි 45 යි; එය පැය 1 ට අඩු නිසා ගෙවන්නේ නැත. ඒ නිසා මෙය ප්‍රායෝගිකව බලපාන්නේ රාත්‍රි සේවය හෝ 18:00 ට පසුවත් OT ගන්නා විශේෂ කාල සීමා වලදීයි.', 'Late arrival or early departure on weekdays is treated as leave.'),
       lg('<b>කෙටි නිවාඩුව</b> – එක දිගට පැය 1½ යි; මාසයකට 2 ක් පමණි. පැමිණීම 09:01–10:00 අතර, පිටවීම 14:45–16:14 අතර, හෝ රාජකාරි අතරමැද ගත හැක. අතරමැද ගත් එක වවුචරය සකසද්දී විශේෂ දින කවුළුවේ සලකුණු කරන්න.', 'Short leave deducts 1½ hours.'),
       lg('<b>වරුවක නිවාඩුව</b> – උදේ හෝ හවස රාජකාරි වේලාව ඇතුළත අවම පැය 3½ ක් සේවය කර ගත හැක: පැමිණීම 10:01–12:30 අතර, හෝ පිටවීම 12:00–14:44 අතර. නැතිනම් දෙකෙළවරින් පිටත, රාජකාරි මැදින් අවම පැය 4 ක් සේවය කර උදේ / හවස අඩු කොටස් වරුවක නිවාඩුවක් ලෙස ගත හැක (OT නැත). එක දවසක ප්‍රමාදයත් කලින් පිටවීමත් (කොටස් දෙකක්) තිබුණොත් එය වරුවක නිවාඩුවකි.', 'Half-day leave deducts 3½ hours.'),
+      lg('<b>දවසම නිවාඩුව</b> – දවසේ සේවය පැය 4 ට අඩු නම් (පැමිණීම පෙ.ව. 12:30 ට පසු, පිටවීම පෙ.ව. 12:00 ට පෙර, නැතහොත් ප්‍රමාදයත් කලින් පිටවීමත් එකතුව පැය 4 ට අඩු) එය දින 1 ක නිවාඩුවක් ලෙස සලකයි, OT නැත. නිවාඩුවේ වර්ගය (අනියම් / විවේක …) දිනපතා සටහනෙන් හෝ නිවාඩු පිටුවෙන් තෝරන්න. සති අන්ත / ර.ප්‍ර.නි. දිනවලට මෙය අදාල නොවේ.', 'Under 4 hours of service counts as a full-day leave.'),
       lg('"මාසය" පිටුවේ මාසික සාරාංශයට පහළින් ඇති "නිවාඩු සාරාංශය" කොටසෙන් ඒ මාසයේ කෙටි නිවාඩු, ආවරණය නොකළ ප්‍රමාද (සහන), ලබාගත් නිවාඩු (වරු සහ සම්පූර්ණ දින) සහ ලබාගත් OFF / PH බලාගන්න. අදාල දිනයන් ඒ යටින් පෙන්වයි.', 'Use the Leave summary at the bottom of the Month page to check the month\'s leave.'),
       lg('"මාසය" පිටුවේ දිනය යටතේ "කෙටි නිවාඩුව" / "වරුවක නිවාඩුව" ලෙස පෙන්වයි. ඒවා වෙනස් කිරීමට විශේෂ දින කවුළුවේ ඒ දවසේ පේළියෙන් තෝරන්න.', 'Shown as chips in the month list.'),
       
@@ -795,14 +950,16 @@
       lg('ඇප් එක භාවිතා කිරීමට පෙර මේ වර්ෂයේ ගත් නිවාඩු SETTINGS → නිවාඩු පිටුවේ "+ නිවාඩුවක් එක් කරන්න" වලින් ඇතුළත් කර SAVE කරන්න. එක් දවසක් හෝ වරුවක් නම් "සිට" පමණක්, එක දිගට දින කිහිපයක් නම් "දක්වා" දිනයත් ඇතුළත් කරන්න (සෙනසුරාදා, ඉරිදා, ර.ප්‍ර.නි. ස්වයංක්‍රීයව ඉවත් වේ). පළමු දවසේ හවස් වරුව පමණක් හෝ අවසන් දවසේ උදේ වරුව පමණක් ගත්තා නම් ඒ කොටු ලකුණු කරන්න. ඉන්පසු අනියම් / විවේක / රාජකාරි / හිලව් තෝරන්න.', 'Add leave taken before using the app in Settings → Leave and SAVE.'),
       lg('පෙර වර්ෂවල ගත් අනියම් සහ විවේක නිවාඩු ගණන SETTINGS → නිවාඩු පිටුවේ "පසුගිය වර්ෂවල ගත් නිවාඩු" වගුවේ (වර්ෂය / අනියම් / විවේක) ඇතුළත් කරන්න.', 'Past years: enter casual and vacation leave taken per year.'),
       lg('"නිවාඩු" පිටුවේ මේ වර්ෂයේ ගත් සියලු නිවාඩු (සිට / දක්වා / අනියම් / විවේක / වෙනත් / විස්තරය) වගුවක් ලෙසත්, අනියම් (21) සහ විවේක (24) හි එකතුව සහ ඉතිරි ප්‍රමාණයත් පෙනේ. "ඉකුත් නිවාඩු" හි පෙර වර්ෂවල ගත් නිවාඩු පෙනේ.', 'The Leave tab shows the leave table of the year and past years.'),
-      lg('වවුචරය සකසද්දී "හිලව් නිවාඩුවට" තේරූ දින "නිවාඩු → හිලව් ඉතිරි" හි පෙනේ. වසරක් ඉක්මවූ දින "අවලංගුයි" ලෙස පෙනේ. කලින් ඉතිරි කළ දින SETTINGS → නිවාඩු හි ඇතුළත් කළ හැක.', 'Days saved for lieu leave appear under Leave → Lieu; they expire after a year.')]));
+      lg('වවුචරය සකසද්දී "හිලව් නිවාඩුවට" තේරූ දින "නිවාඩු → හිලව් ඉතිරි" හි පෙනේ. වසරක් ඉක්මවූ දින "අවලංගුයි" ලෙස පෙනේ. කලින් ඉතිරි කළ දින SETTINGS → නිවාඩු හි ඇතුළත් කළ හැක.', 'Days saved for lieu leave appear under Leave → Lieu; they expire after a year.'),
+      lg('<b>සීමා:</b> අනියම් 21 සහ විවේක 24 ඉක්මවන නිවාඩුවක් සුරැකීමට නොහැක. පණිවිඩයක් පෙන්වා මේ නිවාඩුවේ වර්ගය වෙනස් කිරීමට හෝ කලින් ගත් නිවාඩුවක වර්ගය වෙනස් කිරීමට ඉඩ දෙයි ("ස්වයංක්‍රීයව බෙදන්න" බොත්තමෙන් අනියම් → විවේක → පසුගිය වසරේ ඉතිරි විවේක පිළිවෙළට බෙදයි). දින 6කට වැඩි අඛණ්ඩ නිවාඩු සියල්ල විවේකයි.', 'Casual 21 and vacation 24 cannot be exceeded.'),
+      lg('<b>පසුගිය වසරේ ඉතිරි විවේක</b> = (පසුගිය වසරේ 24 − එහි ගත් විවේක). එය භාවිතා කිරීමට පසුගිය වසරේ නිවාඩු SETTINGS → නිවාඩු වගුවේ හෝ ඇප් එකේ සටහන් වී තිබිය යුතුය. ඊට පෙර වසරවල ඉතිරි සඳහා "ඉකුත් නිවාඩු" වර්ගය (ගණනයට ඇතුළත් නොවේ) පසුව වෙනම ක්‍රමයකින් හසුරුවයි. වසරේ පළමු රාජකාරි දිනයේ (ජනවාරි 1 වැනි) උදේ වරුවට නිවාඩු ගත හැක්කේ පසුගිය වසරේ ඉතිරි විවේකයෙන් (හෝ රාජකාරි / හිලව් / ඉකුත්) පමණි.', 'Previous-year leftover vacation.')]));
     h += sec(lg('10. SAVE SETTINGS', '12. Saving settings'), li([
       lg('SETTINGS පිටුව SAVE කල විට ලොක් වේ. වෙනස් කිරීමට "CHANGE SETTINGS"  වෙතින් අවශ්‍ය වෙනස්කම් කර SAVE කරන්න.', 'Settings lock after saving.'),
       lg('SAVE නොකර වෙනත් අනු පිටුවකට හෝ ප්‍රධාන පිටුවකට යාමට නොහැක; අනතුරු ඇඟවීමක් එයි. "SETTINGS → සීමා" වල අලුත් සීමාවක් ඇතුළත් කළ විට "සීමාව SAVE කරන්න" ද කල යුතුය.', 'You cannot leave unsaved settings.')
     ])); 
     h += sec(lg('11. අදහස් හා යෝජනා', '13. Ideas and suggestions'), li([
       lg('ඇප් එකේ නම (Duty Desk), උප මාතෘකාව: (අතිකාල · දීමනා · නිවාඩු) වෙනස් කිරීම සඳහා, වචන වෙනස් කිරීම,  ඇප් එක වැඩිදියුණු කිරීම සඳහා සහ සංශෝධනය කිරීම සඳහා ඔබේ අදහස් කියන්න.', 'Tell us your ideas to improve and refine the app.')
-    ]));
+    ]) + '<a class="btn gold" style="display:block;text-align:center;margin:10px 0;text-decoration:none" href="https://forms.gle/NbWA8BRLE2uy38TAA" target="_blank" rel="noopener">📝 අදහසක් යවන්න</a>');
     const hs = view.hs || 'tips';
     return h + '<div class="seg stabs">' + [['tips', 'භාවිතයට උපදෙස්'], ['rules', 'ගණනය කරන නීති']].map(([k, n]) => '<button class="' + (k === hs ? 'on' : '') + '" data-a="hstab" data-s="' + k + '">' + n + '</button>').join('') + '</div>' + (hs === 'rules' ? '<p class="mute" style="margin:0 0 10px">රාජ්‍ය සේවයේ පොදු නීති සහ ඇප් එක ගණනය කරන ආකාරය.</p>' + rulesH : tipsH);
   }
@@ -830,6 +987,7 @@
       for (let k = 1; k <= 60; k++) { const i = k % 60; o += '<button type="button" data-a="tpm" data-v="' + pad(i) + '" class="' + (mm === pad(i) ? 'on' : '') + '">' + pad(i) + '</button>'; }
       o += '</div><div style="margin-top:8px"><button type="button" class="btn alt sm" data-a="tpback">‹ ' + lg('පැය', 'Hour') + '</button></div>';
     }
+    o += '<div style="margin-top:10px;border-top:1px solid var(--line);padding-top:8px"><div class="mute" style="font-size:12px;margin-bottom:4px">' + lg('✎ අතින් ටයිප් කරන්න (උදා: 08.30)', '✎ Or type the time (e.g. 08.30)') + '</div><div class="row" style="gap:6px"><input id="tpTyped" type="text" inputmode="numeric" maxlength="5" placeholder="08.30" style="flex:1;min-width:0" value=""><button type="button" class="btn sm" data-a="tptype">OK</button></div><div id="tpErr" style="color:#b3261e;font-size:12px;margin-top:4px"></div></div>';
     p.innerHTML = o + (tpTarget === 'rem' ? '</div>' : '<div style="margin-top:8px"><button type="button" class="btn alt sm" data-a="tpclear">' + lg('මෙම වේලාව මකන්න', 'Clear this time') + '</button></div></div>');
   }
   function tpRefresh() { if (document.getElementById('tpop')) tpRender(); }
@@ -873,8 +1031,8 @@
         '<div class="pv" id="pv"></div>';
     }
     { const L = LV(); let isLv = wdy && draft.status === 'leave';
-      if (!isLv && draft.status === 'worked' && draft.in && draft.out) { const rr = OT.calcDay(draft, type, S, { cutoff: OT.cutoffFor(ds, S), nextType: 'weekday' }); isLv = rr.valid && rr.leave === 'half'; }
-      if (isLv) h += '<div class="card" style="margin:8px 0;padding:10px"><div class="mute" style="margin-bottom:6px">' + (draft.status === 'leave' ? 'නිවාඩු' : 'වරුවක නිවාඩුව') + ' වර්ගය</div>' + lvSel(ds, lvTypeOf(ds), 'width:100%').replace('data-c="lvtype"', 'data-c="lvtype" data-sh="1"') +
+      if (!isLv && draft.status === 'worked' && draft.in && draft.out) { const rr = OT.calcDay(draft, type, S, { cutoff: OT.cutoffFor(ds, S), nextType: 'weekday' }); isLv = rr.valid && (rr.leave === 'half' || rr.leave === 'full'); }
+      if (isLv) h += '<div class="card" style="margin:8px 0;padding:10px"><div class="mute" style="margin-bottom:6px">' + (draft.status === 'leave' ? 'නිවාඩු' : 'වරුවක / දවසම නිවාඩුව') + ' වර්ගය</div>' + lvSel(ds, lvTypeOf(ds), 'width:100%').replace('data-c="lvtype"', 'data-c="lvtype" data-sh="1"') +
         (lvTypeOf(ds) === 'l' ? (() => { const av = lieuList().filter((x) => (!x.used && !x.expired) || x.used === ds); return '<label class="f" style="margin-top:8px"><span>සේවය කළ දිනය (හිලව් වෙනුවෙන්)</span>' + (av.length ? '<select data-c="lvlieu" data-d="' + ds + '" data-sh="1"><option value="">— තෝරන්න —</option>' + av.map((x) => '<option value="' + x.d + '"' + (L.lieu[ds] === x.d ? ' selected' : '') + '>' + x.d.replace(/-/g, '.') + ' ' + esc(x.kind) + '</option>').join('') + '</select>' : '<div class="mute">ඉතිරි කරගත් දින නෑ. වවුචරයේදී "හිලව් නිවාඩුවට" තේරූ දින හෝ SETTINGS → නිවාඩු හි ඇතුළත් කළ දින මෙහි පෙනේ.</div>') + '</label>'; })() : '') + '</div>'; }
     h += '<div class="row" style="margin-top:6px"><button class="btn" style="flex:1" data-a="savedraft">SAVE</button>' +
       (DB.entries[ds] ? '<button class="btn alt" data-a="cleardraft">DELETE</button>' : '') + '<button class="btn alt" data-a="closeSheet">CLOSE</button></div>';
@@ -902,7 +1060,38 @@
     else if (sm.otMin >= sm.capMin * 0.9) notify('අතිකාල සීමාවට ආසන්නයි', 'ඉතිරි ' + dur(sm.capMin - sm.otMin) + ' පමණි.', true);
   }
   /* Native (APK built with Capacitor): real daily reminder, works even when the app is closed. */
-  function nativeLN() { return window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.LocalNotifications; }
+  /* ---- update / notice card (version.json) ---- */
+  let UPD = null, updHide = false, updAt = 0;
+  const myPlat = () => (IS_APK ? 'apk' : (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) ? 'ios' : (/Android/.test(navigator.userAgent) ? 'android-web' : 'desktop-web')));
+  const lsGet = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+  const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* ignore */ } };
+  async function checkUpdate() {
+    updAt = Date.now();
+    try {
+      const r = await fetch((IS_APK ? APK_BASE : '') + 'version.json?t=' + Date.now(), { cache: 'no-store' });
+      if (!r.ok) return; const j = await r.json(); let u = null;
+      if (+j.build > +window.OT.BUILD) u = { kind: 'build', j };
+      else if (j.notice && j.notice.id && lsGet('ot.nd') !== String(j.notice.id)) {
+        const f = j.notice.for || ['all']; if (f.indexOf('all') >= 0 || f.indexOf(myPlat()) >= 0) u = { kind: 'notice', n: j.notice, j };
+      }
+      UPD = u; if (u && view.tab === 'home') render();
+    } catch (e) { /* offline – ignore */ }
+  }
+  function updCard() {
+    if (!UPD || updHide) return '';
+    const j = UPD.j;
+    if (UPD.kind === 'build') {
+      return '<div class="card" style="border:2px solid var(--gold,#e8b53a)"><b>🔔 අලුත් version එකක් ඇත' + (j.version ? ' (Version ' + esc(String(j.version)) + ')' : '') + '</b>' + (j.notes ? '<p style="margin:6px 0">' + esc(j.notes) + '</p>' : '') +
+        (IS_APK ? (j.apk ? '<a class="btn gold block" href="' + esc(j.apk) + '" target="_blank" rel="noopener" style="text-align:center;text-decoration:none">⬇ අලුත් APK එක download කරන්න</a>' : '') : '<button class="btn gold block" data-a="updnow">දැන් Update කරන්න</button>') +
+        '<button class="btn alt sm" style="margin-top:6px" data-a="updlater">පසුව</button></div>';
+    }
+    const n = UPD.n;
+    const its = Array.isArray(n.items) ? n.items.map((it, i) => '<div style="display:flex;gap:8px;align-items:flex-start;margin:8px 0">' + (it.help || it.go ? '<button class="btn alt sm" style="min-width:34px;padding:4px 8px" data-a="helpgo" data-h="' + esc(it.help || '') + '" data-g="' + esc(it.go || '') + '" data-f="' + esc(it.find || '') + '">?</button>' : '<span style="min-width:34px"></span>') + '<div>' + (i + 1) + '. ' + esc(it.text || '') + '</div></div>').join('') : '';
+    return '<div class="card" style="border:2px solid var(--gold,#e8b53a)"><b>' + esc(n.title || '🔔 පණිවිඩයක්') + '</b>' + its + (n.text ? '<p style="margin:6px 0;white-space:pre-line">' + esc(n.text) + '</p>' : '') +
+      (n.url ? '<a class="btn gold block" href="' + esc(n.url) + '" target="_blank" rel="noopener" style="text-align:center;text-decoration:none">' + esc(n.label || 'විවෘත කරන්න') + '</a>' : '') +
+      '<button class="btn alt sm" style="margin-top:6px" data-a="upddismiss">OK, තේරුණා</button></div>';
+  }
+  function nativeLN() { if (!IS_APK) return null; if (!lnPlugin) lnPlugin = apkPlugin('LocalNotifications'); return lnPlugin; }
   function scheduleNative() {
     const LN = nativeLN(); if (!LN) return;
     try {
@@ -930,11 +1119,11 @@
     if (!live && DB.claims[mk]) return DB.claims[mk];
     const S = DB.settings;
     const sum = OT.summarize(mk, DB.entries, S, H());
-    return { at: Date.now(), sum, profile: { name: S.name, designation: S.designation, division: S.division, station: S.station, payUnit: S.payUnit, workDesc: S.workDesc, subjectCode: S.subjectCode, salaryNo: S.salaryNo, print: JSON.parse(JSON.stringify(S.print || {})), baseSalary: S.baseSalary, otDivisor: S.otDivisor, allowanceDivisor: S.allowanceDivisor, cutoffs: S.defaultCutoff } };
+    return { at: Date.now(), sum, profile: { name: S.name, designation: S.designation, division: S.division, station: S.station, payUnit: S.payUnit, printUnits: !!S.printUnits, workDesc: S.workDesc, subjectCode: S.subjectCode, salaryNo: S.salaryNo, print: JSON.parse(JSON.stringify(S.print || {})), baseSalary: S.baseSalary, otDivisor: S.otDivisor, allowanceDivisor: S.allowanceDivisor, cutoffs: S.defaultCutoff } };
   }
   function head(title, mk, p) {
     return '<h1>' + title + '</h1><h2>' + monthLabel(mk) + ' මාසය</h2><div class="meta"><b>නම:</b><span>' + esc(p.name || '………………………') + '</span><b>තනතුර:</b><span>' + esc(p.designation || '………………………') +
-      '</span><b>සේවා ස්ථානය:</b><span>' + esc(STATION) + '</span><b>මූලික වැටුප:</b><span>' + money(p.baseSalary) + '</span></div>';
+      '</span><b>සේවා ස්ථානය:</b><span>' + esc(stn()) + '</span><b>මූලික වැටුප:</b><span>' + money(p.baseSalary) + '</span></div>';
   }
   function sigs() {
     return '<div class="sig"><div>අයදුම්කරුගේ අත්සන සහ දිනය</div><div>අනුමත කරන නිලධාරියාගේ අත්සන සහ දිනය</div></div>';
@@ -1027,7 +1216,7 @@
     R: (x0, x1, top, txt, css) => '<div class="a" style="left:' + x0 + 'pt;width:' + (x1 - x0) + 'pt;top:' + top + 'pt;text-align:right;' + (css || '') + '">' + esc(txt) + '</div>' };
   function g35Voucher(c, mk) {
     const s = c.sum, S = DB.settings, p = c.profile || {};
-    const station = STATION;
+    const station = stn();
     const salNo = p.salaryNo != null ? p.salaryNo : S.salaryNo;
     const pr = Object.assign({ fx: 0, fy: 0, bx: 0, by: 0, rotBack: false }, S.print || {}, p.print || {});
     const [y, m] = mk.split('-').map(Number);
@@ -1065,10 +1254,19 @@
     else f += A(372, 526, wOv('al', mk, 'sw1', amount, siPlain(rs)), 'font-size:9pt;--ed:sw1') + A(92, 553, wOv('al', mk, 'sw2', amount, cts ? siAk(cts) : '—— ක්'), 'font-size:9pt;--ed:sw2');
     f += '</div>';
     /* back page: table of eligible days, placed in the blank area at the top */
+    const alDates = new Set((s.allowRows || []).map((r) => r.date));
+    const dot = (v) => String(v).replace(':', '.');
+    const isNight = (d, e) => { const q = s.rows.find((x) => x.date === d); return !!(q && q.res && q.res.overnight) || !!(e && e.in && e.out && OT.toMin(e.out) <= OT.toMin(e.in)); };
     const rows = (s.allowRows || []).slice(0, 32).map((r, i) => {
       let tin, tout;
-      if (r.cont) { const pe = r.contEntry || (s.rows.find((x) => x.date === r.cont) || {}).entry || {}; tin = lg('පෙර දිනයෙන් දිගුව', 'Continued from previous day'); tout = hm(pe.out); }
-      else { tin = hm(r.entry && r.entry.in); tout = hm(r.entry && r.entry.out); }
+      if (r.cont) {
+        const pe = r.contEntry || (s.rows.find((x) => x.date === r.cont) || {}).entry || {};
+        tin = (alDates.has(r.cont) ? lg('රාත්‍රී සේවය', 'Night service') : lg('පෙර දින රාත්‍රී සේවය', 'Previous day night service')) + '\n00.00'; tout = dot(hm(pe.out));
+      }
+      else {
+        tin = dot(hm(r.entry && r.entry.in)); tout = dot(hm(r.entry && r.entry.out));
+        if (isNight(r.date, r.entry)) tout = alDates.has(OT.addDays(r.date, 1)) ? lg('රාත්‍රී සේවය', 'Night service') + '\n00.00' : '00.00';
+      }
       return { n: i + 1, d: r.date.replace(/-/g, '.') + (isPHd(r.date) ? ' (PH)' : ''), tin, tout };
     });
     const exNote = s.excessDays > 0;
@@ -1084,8 +1282,9 @@
     const tblH = rows.length ? rowH * (per + 1) : 12;
     const HH = 14 + tblH + 4 + 22 + (exNote ? 10 : 0);
     const BDY = -198.4; /* printed clauses moved up 70mm; table and the two lines go below them */
+    const two1 = (t) => t.indexOf('\n') > -1 ? '<div style="line-height:' + ((rowH - 2) / 2).toFixed(1) + 'pt;font-size:' + (fs * (two ? 0.6 : 0.8)).toFixed(1) + 'pt">' + esc(t).replace('\n', '<br>') + '</div>' : esc(t);
     const tbl = (rs2) => '<table class="g35t" style="font-size:' + fs + 'pt;--lh:' + (rowH - 2) + 'pt"><colgroup>' + w.map((x) => '<col style="width:' + x + 'pt">').join('') + '</colgroup><tr><th>' + lg('අනු අංකය', 'Serial No.') + '</th><th>' + lg('දිනය', 'Date') + '</th><th>' + lg('පැමිණීම', 'Arrival') + '</th><th>' + lg('පිටවීම', 'Departure') + '</th></tr>' +
-      rs2.map((r) => '<tr><td>' + r.n + '</td><td>' + r.d + '</td><td>' + esc(r.tin) + '</td><td>' + esc(r.tout) + '</td></tr>').join('') + '</table>';
+      rs2.map((r) => '<tr><td>' + r.n + '</td><td>' + r.d + '</td><td>' + two1(r.tin) + '</td><td>' + two1(r.tout) + '</td></tr>').join('') + '</table>';
     let b = '<img class="bg" src="forms/gen35-back.png" alt="" style="transform:translateY(' + BDY.toFixed(1) + 'pt)">';
     b += '<div class="lay"><div class="a" style="left:110pt;top:' + TTOP + 'pt;white-space:normal">' +
       '<div style="font-size:8.5pt;font-weight:700;margin-bottom:3pt">' + lg('සේවය කළ දින විස්තරය – ' + y + ' ' + MONTHS[m - 1], 'Details of days worked – ' + MONTHS_EN[m - 1] + ' ' + y) + '</div>' +
@@ -1135,10 +1334,11 @@
     const A = g35.A;
     const fmt2 = (n) => Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     const tag = (ds) => { const w = new Date(ds + 'T00:00:00').getDay(); return w === 6 ? 'SA' : w === 0 ? 'SU' : hol[ds] ? 'PH' : ''; };
-    const station = STATION;
+    const station = stn();
     const wdesc = p.workDesc != null ? p.workDesc : S.workDesc;
     const scode = p.subjectCode != null ? p.subjectCode : S.subjectCode;
     const salNo = p.salaryNo != null ? p.salaryNo : S.salaryNo;
+    const unitsOn = !!(p.printUnits != null ? p.printUnits : S.printUnits);
     const codeLine = scode ? lg(scode + ' විෂයයට අයත් රාජකාරි', 'Duties under subject ' + scode) : '';
     const payUnit = p.payUnit != null ? p.payUnit : S.payUnit;
     const lastDay = new Date(y, m, 0).getDate();
@@ -1170,7 +1370,7 @@
       f += C(47.9, 73.1, mapTop(278), String(y), 'font-size:7.5pt') + C(47.9, 73.1, mapTop(295.5), sm + '.01', 'font-size:7.5pt');
       f += C(73.1, 100.4, mapTop(278), String(y), 'font-size:7.5pt') + C(73.1, 100.4, mapTop(295.5), sm + '.' + pad(lastDay), 'font-size:7.5pt');
       if (s.capH != null) f += C(100.4, 169.9, mapTop(279), String(s.capH));
-      if (codeLine) f += C(169.9, 369.7, mapTop(287), codeLine, 'font-size:8.6pt');
+      if (codeLine) f += C(169.9, 369.7, mapTop(287) - 2.84, codeLine, 'font-size:8.6pt');
       /* 7. table body */
       for (let i = 1; i < L; i++) f += '<div style="position:absolute;left:47.9pt;width:171pt;top:' + (BT + i * pitch).toFixed(2) + 'pt;border-top:.6pt dotted #000"></div>';
       const fs = Math.min(9, Math.round(pitch * 0.62 * 10) / 10);
@@ -1183,14 +1383,15 @@
         f += cell(47.9, 96.5, r.date.replace(/-/g, '.')) + cell(96.5, 132.8, hm(r.in)) + cell(132.8, 166.7, hm(r.out)) + cell(166.7, 218.9, fmtHrs(r.min));
       });
       /* (d) description once, with a brace spanning all the day rows */
-      const dtxt = (codeLine ? '<b>' + esc(codeLine) + '</b>' + (wdesc ? '\n' : '') : '') + esc(wdesc || '');
-      if (dtxt) {
-        const bh = Math.max(ch.length, 1) * pitch - 2;
+      const dtxt = esc(wdesc || '');
+      if (codeLine || dtxt) {
+        const bh = Math.max(ch.length, 1) * pitch - 2, cOff = codeLine ? 28.35 : 0;
         f += '<svg style="position:absolute;left:220.5pt;top:' + (BT + 1).toFixed(2) + 'pt;width:6pt;height:' + bh.toFixed(2) + 'pt" viewBox="0 0 10 100" preserveAspectRatio="none"><path d="M0.5 0.5 Q5 0.5 5 8 L5 42 Q5 50 9.5 50 Q5 50 5 58 L5 92 Q5 99.5 0.5 99.5" fill="none" stroke="#000" stroke-width="1.1" vector-effect="non-scaling-stroke"/></svg>';
-        f += '<div class="a fitbox" data-fit="8.2" style="left:229pt;top:' + (BT + 2).toFixed(2) + 'pt;width:138pt;height:' + (BH - 6).toFixed(2) + 'pt;white-space:pre-wrap;font-size:8.2pt;line-height:1.25;overflow:hidden">' + dtxt + '</div>';
+        if (codeLine) f += '<div class="a" style="left:229pt;top:' + (BT + 2 + 14.17).toFixed(2) + 'pt;width:138pt;white-space:nowrap;font-size:8.2pt;line-height:1.25;font-weight:700">' + esc(codeLine) + '</div>';
+        if (dtxt) f += '<div class="a fitbox" data-fit="8.2" style="left:229pt;top:' + (BT + 2 + cOff).toFixed(2) + 'pt;width:138pt;height:' + (BH - 6 - cOff).toFixed(2) + 'pt;white-space:pre-wrap;font-size:8.2pt;line-height:1.25;overflow:hidden">' + dtxt + '</div>';
       }
       /* (e) units sentence, three lines */
-      f += '<div class="a" style="left:371pt;width:69pt;top:' + (BT + 3).toFixed(2) + 'pt;text-align:center;font-size:7.2pt;line-height:9.4pt">' + lg('මාසයට අදාල<br>වැඩ ඒකක සියල්ල<br>අවසන් කර ඇත', 'All units of work<br>for the month have<br>been completed') + '</div>';
+      if (unitsOn) f += '<div class="a" style="left:371pt;width:69pt;top:' + (BT + 3).toFixed(2) + 'pt;text-align:center;font-size:7.2pt;line-height:9.4pt">' + lg('මාසයට අදාල<br>වැඩ ඒකක සියල්ල<br>අවසන් කර ඇත', 'All units of work<br>for the month have<br>been completed') + '</div>';
       /* total, 8, 9 */
       const sub = ch.reduce((a, r) => a + r.min, 0);
       if (last && s.payMin < s.otMin) {
@@ -1273,6 +1474,7 @@
       const pages = Array.from(document.querySelectorAll('#voucher .pg35')), imgs = [];
       for (const pg of pages) imgs.push(await pageToJpeg(pg, css));
       const blob = buildPdf(imgs);
+      if (IS_APK) { try { await apkShare(blob, name, name); } catch (e) { if (!apkCancelled(e)) toast(lg('PDF Share කළ නොහැකි විය', 'Could not share the PDF'), true); } return; }
       if (share) {
         const f = new File([blob], name, { type: 'application/pdf' });
         try {
@@ -1311,12 +1513,16 @@
     const d = new Date(y, m - 1 + n, 1);
     view.month = d.getFullYear() + '-' + pad(d.getMonth() + 1);
   }
+  function scrollHelp() {
+    const go = () => { const d = document.querySelector('details.help[open]'); if (!d) { window.scrollTo(0, 0); return; } const hd = document.querySelector('header.top'), nv = document.getElementById('nav'); const off = (hd ? hd.offsetHeight : 0) + 12; window.scrollTo(0, Math.max(0, d.getBoundingClientRect().top + window.pageYOffset - off)); };
+    go(); setTimeout(go, 150); setTimeout(go, 500);
+  }
   function goAfterSave() {
     if (!view.guide || DB.settings.guideDone) return false;
     DB.settings.guideDone = true; view.guide = false; view.guideBtn = true; save();
     view.tab = 'help'; view.hs = 'tips'; view.helpOpen = 'දිනපතා සටහන්'; render();
-    const d = document.querySelector('details.help[open]'); if (d) d.scrollIntoView(); else window.scrollTo(0, 0);
-    view.helpOpen = null; toast(lg('SAVED. SETTINGS LOCKED.', 'Saved – settings locked')); return true;
+    scrollHelp();
+    toast(lg('SAVED. SETTINGS LOCKED.', 'Saved – settings locked')); return true;
   }
   const A = {
     tpsel(el) { tpTarget = el.dataset.id; tpStage = 'h'; tpRender(); },
@@ -1325,13 +1531,20 @@
     tpback() { tpStage = 'h'; tpRender(); },
     tpfwd() { tpStage = 'm'; tpRender(); },
     tpclose() { tpClose(); },
+    tptype() {
+      const inp = document.getElementById('tpTyped'), er = document.getElementById('tpErr'), v = (inp ? inp.value : '').trim();
+      const m = /^(\d{1,2})\s*[.:]?\s*(\d{2})$/.exec(v), h = m ? +m[1] : -1, mi = m ? +m[2] : -1;
+      if (!m || h > 23 || mi > 59) { if (er) er.textContent = lg('වේලාව වැරදියි. උදා: 08.30 හෝ 17.45 (පැය 00–23, විනාඩි 00–59)', 'Invalid time. e.g. 08.30 or 17.45'); return; }
+      setT(tpTarget, pad(h) + ':' + pad(mi)); tpClose();
+    },
     tpclear() { setT(tpTarget, ''); tpClose(); },
-    tab(el) { if (view.tab === 'settings' && guardLeave()) return; view.tab = el.dataset.t; closeSheet(); render(); window.scrollTo(0, 0); },
+    tab(el) { if (view.tab === 'settings' && guardLeave()) return; if (el.dataset.t !== 'help') view.helpOpen = null; view.apptEdit = false; view.tab = el.dataset.t; closeSheet(); render(); window.scrollTo(0, 0); },
     savenext() {
       if (capGuard()) return;
       const S = DB.settings;
+      { const L = LV(), seen = {}; L.prev = L.prev.filter((p) => +p.y > 0).reverse().filter((p) => (seen[+p.y] ? false : (seen[+p.y] = true))).reverse().sort((a, b) => a.y - b.y); view.prevNew = false; view.apptEdit = false; }
       if (grpOf(view.st || 'me') === 'x') { S.lockedX = true; view.dirty = false; save(); if (goAfterSave()) return; view.tab = 'home'; render(); window.scrollTo(0, 0); toast(lg('SAVED. SETTINGS LOCKED.', 'Saved – settings locked')); return; }
-      if (!Number(S.baseSalary) && !S.otRate) { view.st = 'me'; render(); return toast(lg('මූලික වැටුප ඇතුළත් කරන්න', 'Enter the basic salary'), true); }
+      { const ms = missingFields(REQ_ME); if (ms.length) { view.st = 'me'; if (view.tab !== 'settings') { view.tab = 'settings'; render(); } toast('SAVE කිරීමට පෙර ඇතුළත් කරන්න: ' + ms.map((k) => FLD_LBL[k]).join(', '), true); focusField(ms[0]); return; } }
       S.locked = true; view.dirty = false; save(); if (goAfterSave()) return;
       view.tab = 'home'; render(); window.scrollTo(0, 0); toast(lg('SAVED. SETTINGS LOCKED.', 'Saved – settings locked'));
     },
@@ -1365,21 +1578,70 @@
         if (t === 'l') { const o = av.filter((x) => (!x.used && !x.expired) || x.used === d); h += '<div style="margin-top:6px">' + (o.length ? '<select data-gp="1" data-c="lvlieu" data-d="' + d + '" style="width:100%"><option value="">— සේවය කළ දිනය තෝරන්න —</option>' + o.map((x) => '<option value="' + x.d + '"' + (L.lieu[d] === x.d ? ' selected' : '') + '>' + x.d.replace(/-/g, '.') + ' ' + esc(x.kind) + '</option>').join('') + '</select>' : '<span class="mute">ඉතිරි කරගත් දින නෑ.</span>') + '</div>'; }
         return h + '</div>'; }).join('');
       let p = document.getElementById('gpop'); if (!p) { p = document.createElement('div'); p.id = 'gpop'; p.style.cssText = 'position:fixed;inset:0;z-index:85;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:14px'; document.body.appendChild(p); }
-      p.innerHTML = '<div style="background:var(--card);color:var(--ink);border-radius:18px;padding:14px;width:100%;max-width:360px;max-height:88vh;overflow:auto"><b>නිවාඩු වර්ගය වෙනස් කරන්න</b>' + (days.length > 1 ? '<div class="row sb" style="gap:8px;align-items:center;margin:10px 0 4px"><span>සියල්ලටම</span><select data-c="lvgrpall" style="width:130px"><option value="">— තෝරන්න —</option>' + ['c', 'v', 'o', 'l'].map((k) => '<option value="' + k + '">' + LVN[k] + '</option>').join('') + '</select></div>' : '') + rows + '<button class="btn gold block" style="margin-top:12px" data-a="lvgrpclose">CLOSE</button></div>';
+      p.innerHTML = '<div style="background:var(--card);color:var(--ink);border-radius:18px;padding:14px;width:100%;max-width:360px;max-height:88vh;overflow:auto"><b>නිවාඩු වර්ගය වෙනස් කරන්න</b>' + (days.length > 1 ? '<div class="row sb" style="gap:8px;align-items:center;margin:10px 0 4px"><span>සියල්ලටම</span><select data-c="lvgrpall" style="width:130px"><option value="">— තෝරන්න —</option>' + LVT.map((k) => '<option value="' + k + '">' + LVN[k] + '</option>').join('') + '</select></div>' : '') + rows + '<button class="btn gold block" style="margin-top:12px" data-a="lvgrpclose">CLOSE</button></div>';
+    },
+    lvfixok() { const g = lvGp; if (!g) return; const m = document.getElementById('lvfix'); if (m) m.remove(); lvGp = null; save(); g.done(); },
+    lvfixno() { const g = lvGp; if (!g) return; const m = document.getElementById('lvfix'); if (m) m.remove(); lvGp = null; const L = LV(), o = JSON.parse(g.snap); L.types = o.t; L.log = o.l; L.lieu = o.u; g.rollback(); save(); },
+    lvfixauto() {
+      const g = lvGp; if (!g) return; const L = LV(), pend = g.dates.slice().sort();
+      pend.forEach((d) => { L.types[d] = 'q'; delete L.lieu[d]; });
+      pend.forEach((d) => { for (const t of ['c', 'v', 'p']) { L.types[d] = t; if (!lvWorse(g.before, lvSnap(g.ys))) return; } });
+      lvFixShow();
     },
     lvgrpclose() { const p = document.getElementById('gpop'); if (p) p.remove(); },
     dpclose() { const p = document.getElementById('dpop'); if (p) p.remove(); },
     hstab(el) { view.hs = el.dataset.s; render(); window.scrollTo(0, 0); },
     mstab(el) { view.ms = el.dataset.s; render(); window.scrollTo(0, 0); },
     viewsum() { view.tab = 'month'; view.ms = 'sum'; render(); const e = document.getElementById('mSum'); if (e) e.scrollIntoView({ block: 'start' }); else window.scrollTo(0, 0); },
+    vtap() {
+      const n = Date.now(); vTaps = (n - vTime < 2500) ? vTaps + 1 : 1; vTime = n;
+      if (vTaps < 7) return; vTaps = 0;
+      const old = document.getElementById('lockq'); if (old) old.remove();
+      const p = document.createElement('div'); p.id = 'lockq';
+      p.style.cssText = 'position:fixed;inset:0;z-index:90;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:14px';
+      p.innerHTML = isAdmin()
+        ? '<div style="background:var(--card);color:var(--ink);border-radius:18px;padding:16px;width:100%;max-width:340px"><p style="margin:0 0 12px">Admin mode ඉවත් කරන්නද?</p><div class="row" style="gap:8px"><button class="btn gold" style="flex:1" data-a="admoff">Yes</button><button class="btn alt" style="flex:1" data-a="lockclose">No</button></div></div>'
+        : '<div style="background:var(--card);color:var(--ink);border-radius:18px;padding:16px;width:100%;max-width:340px"><p style="margin:0 0 10px">Admin PIN</p><input id="admpin" type="password" inputmode="numeric" style="width:100%;margin-bottom:6px"><div id="admerr" class="mute" style="font-size:12px;min-height:16px;margin-bottom:6px"></div><div class="row" style="gap:8px"><button class="btn gold" style="flex:1" data-a="admok">OK</button><button class="btn alt" style="flex:1" data-a="lockclose">Cancel</button></div></div>';
+      document.body.appendChild(p);
+    },
+    async admok() {
+      const i = document.getElementById('admpin'), e = document.getElementById('admerr'); if (!i) return;
+      let ok = false; try { ok = (await sha('dutydesk:' + i.value.trim())) === ADM_HASH; } catch (x) { ok = false; }
+      if (!ok) { if (e) e.textContent = 'PIN එක වැරදියි'; return; }
+      try { localStorage.setItem('ot.adm', '1'); } catch (x) { /* ignore */ }
+      const p = document.getElementById('lockq'); if (p) p.remove(); render();
+    },
+    admoff() { try { localStorage.removeItem('ot.adm'); } catch (x) { /* ignore */ } const p = document.getElementById('lockq'); if (p) p.remove(); render(); },
     aboutapp() { const b = document.getElementById('aboutAppBox'); if (b) b.style.display = b.style.display === 'none' ? 'block' : 'none'; },
     unlock() { if (grpOf(view.st || 'me') === 'x') DB.settings.lockedX = false; else DB.settings.locked = false; view.dirty = true; save(); render(); },
     stab(el) { if (guardLeave()) return; view.st = el.dataset.s; render(); window.scrollTo(0, 0); },
-    helpstart() { if (guardLeave()) return; view.tab = 'help'; view.hs = 'tips'; view.helpOpen = 'ආරම්භ කිරීම'; closeSheet(); render(); const d = document.querySelector('details.help[open]'); if (d) d.scrollIntoView(); else window.scrollTo(0, 0); view.helpOpen = null; },
-    helplens() { if (guardLeave()) return; view.tab = 'help'; view.hs = 'tips'; view.helpOpen = 'ආරම්භ කිරීම'; closeSheet(); render(); const d = document.querySelector('details.help[open]'); if (d) d.scrollIntoView(); else window.scrollTo(0, 0); view.helpOpen = null; },
+    helpgo(el) {
+      if (guardLeave()) return;
+      if (el.dataset.g) {
+        view.tab = 'settings'; view.st = 'app'; closeSheet(); render();
+        const gb = () => { const c = document.getElementById('bkcard'); if (c) { const hd = document.querySelector('header.top'); window.scrollTo(0, Math.max(0, c.getBoundingClientRect().top + window.pageYOffset - (hd ? hd.offsetHeight : 0) - 12)); c.style.outline = '3px solid #e8b53a'; setTimeout(() => { c.style.outline = ''; }, 3000); } };
+        gb(); setTimeout(gb, 200); return;
+      }
+      view.tab = 'help'; view.hs = 'tips'; view.helpOpen = el.dataset.h; closeSheet(); render();
+      const f = (el.dataset.f || '').toLowerCase();
+      const go = () => {
+        const d = document.querySelector('details.help[open]'); if (!d) { window.scrollTo(0, 0); return; }
+        let t = d; if (f) { const li = Array.from(d.querySelectorAll('li, p')).find((x) => x.textContent.toLowerCase().indexOf(f) >= 0); if (li) t = li; }
+        const hd = document.querySelector('header.top'); window.scrollTo(0, Math.max(0, t.getBoundingClientRect().top + window.pageYOffset - (hd ? hd.offsetHeight : 0) - 12));
+        if (t !== d) { t.style.background = 'rgba(245,158,11,.25)'; setTimeout(() => { t.style.background = ''; }, 3000); }
+      };
+      go(); setTimeout(go, 150); setTimeout(go, 500);
+    },
+    helpstart() { if (guardLeave()) return; view.tab = 'help'; view.hs = 'tips'; view.helpOpen = 'ආරම්භ කිරීම'; closeSheet(); render(); scrollHelp(); view.helpOpen = null; },
+    helplens() { if (guardLeave()) return; view.tab = 'help'; view.hs = 'tips'; view.helpOpen = 'ආරම්භ කිරීම'; closeSheet(); render(); scrollHelp(); view.helpOpen = null; },
     lvopen() { view.lvY = +view.month.slice(0, 4); view.ls = 'year'; view.tab = 'leave'; render(); window.scrollTo(0, 0); },
     lstab(el) { view.ls = el.dataset.s; render(); window.scrollTo(0, 0); },
-    lvypg(el) { view.lvY = (view.lvY || new Date().getFullYear()) + +el.dataset.d; render(); },
+    lvypg(el) { const n = (view.lvY || new Date().getFullYear()) + +el.dataset.d, mn = minYM(); if (mn && n < +mn.slice(0, 4)) return; view.lvY = n; render(); },
+    apptedit() { view.apptEdit = true; render(); },
+    yrok(el) { LV().yearOk[+el.dataset.y] = true; save(); render(); },
+    yrfix() { view.tab = 'settings'; view.st = 'lv'; render(); window.scrollTo(0, 0); toast('පරණ නිවාඩු SETTINGS → නිවාඩු හි ඇතුළත් කර SAVE කරන්න', true); },
+    yrlater() { view.yrLater = true; render(); },
+    lvyr(el) { view.lvY = +el.dataset.y; view.ls = 'year'; render(); window.scrollTo(0, 0); },
     lvladd() { const d = dateVal('lvlDate'); if (!d) return toast('වලංගු නොවන දිනයකි', true); const L = LV(); L.lieuLog = L.lieuLog || []; if (L.lieuLog.some((x) => x.d === d)) return toast('මෙම දිනය දැනටමත් ඇතුළත් කර ඇත', true); L.lieuLog.push({ d }); view.dirty = true; save(); render(); toast('එක් කළා'); },
     lvldel(el) { const L = LV(); L.lieuLog = (L.lieuLog || []).filter((x) => x.d !== el.dataset.d); view.dirty = true; save(); render(); },
     lvgoset() { if (view.tab === 'settings' && guardLeave()) return; view.tab = 'settings'; view.st = 'lv'; closeSheet(); render(); window.scrollTo(0, 0); },
@@ -1390,19 +1652,19 @@
       const days = logDays(x); if (!days.length) return toast('තෝරාගත් දින සියල්ල සති අන්ත / නිවාඩු දින වේ', true);
       if (L.log.some((q) => !(q.to < f || q.from > t))) return toast('මෙම දින දැනටමත් ඇතුළත් කර ඇත', true);
       if (days.some((q) => DB.entries[q.d] && DB.entries[q.d].status === 'leave')) toast('සමහර දින දැනටමත් ඇප් එකේ සටහන් කර ඇත – ඒවා ඇප් සටහනට ප්‍රමුඛතාව ලැබේ');
-      L.log.push(x); view.dirty = true; save(); render(); toast('එක් කළා');
+      lvGuard(days.map((q) => q.d), () => { L.log.push(x); }, () => { render(); }, () => { view.dirty = true; save(); render(); toast('එක් කළා'); });
     },
     lvdel(el) { if (!confirmT('මෙම නිවාඩුව ඉවත් කරන්නද?')) return; const L = LV(); L.log = L.log.filter((x) => x.from !== el.dataset.d); view.dirty = true; save(); render(); },
-    lvprevadd() { const L = LV(); const ys = L.prev.map((p) => +p.y); L.prev.push({ y: ys.length ? Math.min(...ys) - 1 : new Date().getFullYear() - 1, c: 0, v: 0 }); view.dirty = true; save(); render(); },
+    lvprevadd() { const L = LV(), last = L.prev[L.prev.length - 1]; L.prev.push({ y: (view.prevNew && last && +last.y > 0) ? +last.y + 1 : '', c: 0, v: 0 }); view.prevNew = true; view.dirty = true; save(); render(); },
     lvprevdel(el) { const L = LV(); L.prev.splice(+el.dataset.i, 1); view.dirty = true; save(); render(); },
-    lockedtap() { const b = document.getElementById('unlockBtn'); if (!b) return; b.scrollIntoView({ behavior: 'smooth', block: 'center' }); b.style.outline = '3px solid #dc2626'; setTimeout(() => { b.style.outline = ''; }, 1800); toast(lg('වෙනස් කිරීමට පෙර "CHANGE SETTINGS" ඔබන්න', 'Tap "Edit settings" first'), true); },
+    lockedtap() { const b = document.getElementById('unlockBtn'); if (!b) return; b.scrollIntoView({ behavior: 'smooth', block: 'center' }); b.style.outline = '3px solid #dc2626'; setTimeout(() => { b.style.outline = ''; }, 1800); toast(lg('වෙනස් කිරීමට පෙර "CHANGE SETTINGS" තෝරන්න', 'Tap "Edit settings" first'), true); },
     hgonotif() { if (view.tab === 'settings' && guardLeave()) return; view.tab = 'settings'; view.st = 'app'; closeSheet(); render(); const b = document.querySelector('[data-a=notif]'); if (b) { b.scrollIntoView({ behavior: 'smooth', block: 'center' }); b.style.outline = '3px solid #dc2626'; setTimeout(() => { b.style.outline = ''; }, 2500); } },
     hgofield(el) { if (view.tab === 'help' && !DB.settings.guideDone) view.guide = true; goField(el.dataset.f, ''); },
     guidehome() { view.guideBtn = false; view.tab = 'home'; render(); window.scrollTo(0, 0); },
     hgo(el) { if (view.tab === 'settings' && guardLeave()) return; if (view.tab === 'help' && el.dataset.st === 'me' && !DB.settings.guideDone) view.guide = true; view.tab = el.dataset.t; if (el.dataset.st) { if (view.tab === 'month') view.ms = el.dataset.st; else view.st = el.dataset.st; } closeSheet(); render(); window.scrollTo(0, 0); },
     helpna() { toast('සකස් කර අවසන් නැත, පසුව උත්සාහ කරන්න', true); view.tab = 'home'; render(); window.scrollTo(0, 0); },
     setlang(el) { if (!EN_ON) return; DB.settings.lang = el.dataset.l === 'en' ? 'en' : 'si'; save(); location.reload(); },
-    prev() { shiftMonth(-1); render(); },
+    prev() { const mn = minYM(); if (mn && view.month <= mn) return; shiftMonth(-1); render(); },
     next() { shiftMonth(1); render(); },
     edit(el) {
       if (needProfile()) return;
@@ -1463,8 +1725,8 @@
           if (!r.valid) return toast('වේලාවන් නිවැරදි කරන්න', true);
         }
       }
-      DB.entries[draftDate] = draft; save(); closeSheet(); render(); toast('SAVED');
-      checkCapAlert(draftDate.slice(0, 7));
+      const dd = draftDate, prevE = DB.entries[dd];
+      lvGuard([dd], () => { DB.entries[dd] = draft; }, () => { if (prevE) DB.entries[dd] = prevE; else delete DB.entries[dd]; renderSheet(); }, () => { save(); closeSheet(); render(); toast('SAVED'); checkCapAlert(dd.slice(0, 7)); });
     },
     cleardraft() { delete DB.entries[draftDate]; save(); closeSheet(); render(); },
     claim() { view.spAll = false; if (requireFields(['name', 'designation', 'baseSalary', 'salaryNo', 'workDesc', 'payUnit'], false)) return; { const un = unrecorded(view.month + '-01', view.month + '-31'); if (un.length) { unrecPopup(un); return; } } if (spRelevant(SUM())) spPopup(false); else A.claimgo(); },
@@ -1540,9 +1802,9 @@
       DB.wordsOv = DB.wordsOv || {}; DB.wordsOv[curVoucher.kind + '|' + curVoucher.mk] = { amt: curVoucher.amt, v }; save();
       document.getElementById('wpop').remove(); showVoucher(curVoucher.kind, curVoucher.mk, curVoucher.live); toast(lg('SAVED', 'Saved'));
     },
-    print() { window.print(); },
-    pdf() { savePdf((curVoucher.kind === 'ot' ? 'Gen35A-' : 'Gen35-') + curVoucher.mk + '.pdf'); },
-    pdfshare() { savePdf((curVoucher.kind === 'ot' ? 'Gen35A-' : 'Gen35-') + curVoucher.mk + '.pdf', true); },
+    print() { if (v35Guard()) return; window.print(); },
+    pdf() { if (v35Guard()) return; savePdf((curVoucher.kind === 'ot' ? 'Gen35A-' : 'Gen35-') + curVoucher.mk + '.pdf'); },
+    pdfshare() { if (v35Guard()) return; savePdf((curVoucher.kind === 'ot' ? 'Gen35A-' : 'Gen35-') + curVoucher.mk + '.pdf', true); },
     togbg() { $('#voucher').classList.toggle('nobg'); },
     delclaim(el) { if (confirmT('මෙම වවුචරය ඉවත් කරන්නද?')) { delete DB.claims[el.dataset.m]; if (DB.wordsOv) { delete DB.wordsOv['ot|' + el.dataset.m]; delete DB.wordsOv['al|' + el.dataset.m]; } save(); render(); } },
     addlim() { DB.settings.limits.push({ from: view.month + '-01', to: view.month + '-28', time: '22:00' }); save(); render(); },
@@ -1559,10 +1821,12 @@
     resthol(el) { DB.settings.holidayRemoved = DB.settings.holidayRemoved.filter((x) => x !== el.dataset.d); save(); render(); },
     install() { if (deferredPrompt) { deferredPrompt.prompt(); deferredPrompt = null; } },
     notif() {
+      if (IS_APK) { const LN = nativeLN(); if (LN) { LN.requestPermissions().then((r) => { const ok = r && r.display === 'granted'; toast(ok ? 'දැනුම්දීම් සක්‍රියයි' : 'අවසරය ලැබුණේ නෑ', !ok); scheduleNative(); }).catch(() => toast('අවසරය ලැබුණේ නෑ', true)); } return; }
       if (!('Notification' in window)) return toast('මෙම බ්‍රවුසරය දැනුම්දීම් සඳහා සහාය නොදක්වයි', true);
       Notification.requestPermission().then((p) => toast(p === 'granted' ? 'දැනුම්දීම් සක්‍රියයි' : 'අවසරය ලැබුණේ නෑ', p !== 'granted'));
     },
-    backup() {
+    async backup() {
+      if (IS_APK) { try { await apkShare(backupBlob(), bkName() + '.json', 'Duty Desk Backup'); DB.settings.lastBackup = Date.now(); save(); toast(lg('පෙන්වන ලැයිස්තුවෙන් "Files" / Google Drive වැනි තැනක BACKUP FILE එක SAVE කරන්න.', 'Choose Files / Google Drive to save the backup file.')); render(); } catch (e) { if (!apkCancelled(e)) toast(lg('BACKUP කළ නොහැකි විය', 'Could not back up'), true); } return; }
       const a = document.createElement('a'); a.href = URL.createObjectURL(backupBlob());
       a.download = bkName() + '.json'; document.body.appendChild(a); a.click(); a.remove();
       DB.settings.lastBackup = Date.now(); save();
@@ -1572,6 +1836,7 @@
     async backupshare() {
       const nm = bkName();
       const blob = backupBlob();
+      if (IS_APK) { try { await apkShare(blob, nm + '.json', 'Duty Desk Backup'); DB.settings.lastBackup = Date.now(); save(); render(); } catch (e) { if (!apkCancelled(e)) toast(lg('Share කළ නොහැකි විය', 'Could not share'), true); } return; }
       try {
         const f = new File([blob], nm + '.txt', { type: 'text/plain' });
         if (navigator.share && navigator.canShare && navigator.canShare({ files: [f] })) { await navigator.share({ files: [f], title: nm }); DB.settings.lastBackup = Date.now(); save(); render(); return; }
@@ -1579,6 +1844,11 @@
         toast(lg('මේ ෆෝන් එකේ Share කළ නොහැක. "Backup to Phone" භාවිතා කරන්න.', 'Sharing is not available here. Use "Backup to Phone".'), true);
       } catch (e) { if (e && e.name !== 'AbortError') toast(lg('Share කළ නොහැකි විය. "Backup to Phone" භාවිතා කරන්න.', 'Could not share. Use "Backup to Phone".'), true); }
     },
+    updnow() {
+      Promise.all([(navigator.serviceWorker ? navigator.serviceWorker.getRegistrations().then((rs) => Promise.all(rs.map((r) => r.unregister()))) : 0), (window.caches ? caches.keys().then((ks) => Promise.all(ks.map((k) => caches.delete(k)))) : 0)]).catch(() => {}).then(() => location.reload());
+    },
+    updlater() { updHide = true; render(); },
+    upddismiss() { if (UPD && UPD.n) lsSet('ot.nd', String(UPD.n.id)); UPD = null; render(); },
     backuplater() { DB.settings.backupSnooze = todayStr(); save(); render(); },
   };
 
@@ -1636,6 +1906,7 @@
       if (el.type === 'number') v = v === '' ? 0 : Number(v);
       if (el.type === 'checkbox') v = el.checked;
       setPath(el.dataset.p, v);
+      if (el.dataset.p === 'station') { DB.settings.stationCustom = !!String(v).trim() && String(v).trim() !== STATION; if (!DB.settings.stationCustom) DB.settings.station = STATION; }
       if (el.dataset.p === 'otRate') {
         const S = DB.settings, dv = document.querySelector('[data-p=otDivisor]');
         if (v > 0) { if (S.otDivisor) S.otDivisorPrev = S.otDivisor; S.otDivisor = 0; } else if (!S.otDivisor) S.otDivisor = S.otDivisorPrev || 240;
@@ -1643,16 +1914,36 @@
       }
       view.dirty = true; save();
       if (el.dataset.p === 'reminderTime') scheduleNative();
+    } else if (c === 'units') {
+      DB.settings.printUnits = !!el.checked; view.dirty = true; save();
+    } else if (c === 'appt') {
+      const S = DB.settings, cu = S.appointDate ? S.appointDate.split('-').map(Number) : [0, 0, 0], t = view.apptTmp || {};
+      const o = { y: cu[0] || t.y || 0, m: cu[1] || t.m || 0, d: cu[2] || t.d || 0 }; o[el.dataset.k] = +el.value; view.apptTmp = o;
+      let v = '';
+      if (o.y && o.m && o.d) { const dt = new Date(o.y, o.m - 1, o.d); if (dt.getMonth() === o.m - 1 && dt <= new Date()) v = o.y + '-' + pad(o.m) + '-' + pad(o.d); else toast(lg('වලංගු නොවන දිනයක්', 'Invalid date'), true); }
+      S.appointDate = v; const sh = document.getElementById('apptShow'); if (sh) sh.textContent = v.replace(/-/g, '.'); view.dirty = true; save();
+    } else if (c === 'stn') {
+      DB.settings.station = el.value; DB.settings.stationCustom = el.value !== STATION; view.dirty = true; save();
     } else if (c === 'desig') {
       const o = el.value === '__o'; document.getElementById('desOther').style.display = o ? 'block' : 'none';
       if (!o) setPath('designation', el.value); else if (DESIGS.indexOf(DB.settings.designation) >= 0) { setPath('designation', ''); const i = document.querySelector('[data-p=designation]'); if (i) i.value = ''; }
       view.dirty = true; save();
     } else if (c === 'lim') { DB.settings.limits[+el.dataset.i][el.dataset.f] = el.value; view.dirty = true; save(); }
     else if (c === 'spot' || c === 'splv') { const e = DB.entries[el.dataset.d]; if (e) { const k = c === 'spot' ? 'otTo' : 'lvOverride'; if (el.value) e[k] = el.value; else delete e[k]; save(); render(); spPopup(true); } }
-    else if (c === 'lvtype') { const L = LV(), d = el.dataset.d, x = L.log.find((q) => q.from === d); if (x && el.dataset.log) { x.t = el.value; view.dirty = true; } else if (el.value) L.types[d] = el.value; else delete L.types[d]; if (el.value !== 'l') delete L.lieu[d]; save(); if (el.dataset.sh) renderSheet(); else { render(); if (el.dataset.gp) A.lvgrpshow(); } }
-    else if (c === 'lvgrpall') { if (!el.value) return; const L = LV(); (view.gpDays || []).forEach(([d]) => { L.types[d] = el.value; if (el.value !== 'l') delete L.lieu[d]; }); save(); render(); A.lvgrpshow(); }
+    else if (c === 'lvfix') { const L = LV(), d = el.dataset.d; if (el.value) L.types[d] = el.value; else delete L.types[d]; if (el.value !== 'l') delete L.lieu[d]; if (lvGp) lvFixShow(); }
+    else if (c === 'lvtype') {
+      const L = LV(), d = el.dataset.d, x = L.log.find((q) => q.from === d), isLog = !!(x && el.dataset.log);
+      const apply = () => { if (isLog) { x.t = el.value; view.dirty = true; } else if (el.value) L.types[d] = el.value; else delete L.types[d]; if (el.value !== 'l') delete L.lieu[d]; };
+      const ui = () => { if (el.dataset.sh) renderSheet(); else { render(); if (el.dataset.gp) A.lvgrpshow(); } };
+      if (el.dataset.sh && !DB.entries[d]) { apply(); save(); ui(); }
+      else lvGuard(isLog ? logDays(x).map((i) => i.d) : [d], apply, ui, () => { save(); ui(); });
+    }
+    else if (c === 'lvgrpall') {
+      if (!el.value) return; const L = LV(), ds = (view.gpDays || []).map(([d]) => d);
+      lvGuard(ds, () => { ds.forEach((d) => { L.types[d] = el.value; if (el.value !== 'l') delete L.lieu[d]; }); }, () => { render(); A.lvgrpshow(); }, () => { save(); render(); A.lvgrpshow(); });
+    }
     else if (c === 'lvlieu') { const L = LV(); if (el.value) L.lieu[el.dataset.d] = el.value; else delete L.lieu[el.dataset.d]; save(); if (el.dataset.sh) renderSheet(); else if (el.dataset.gp) { render(); A.lvgrpshow(); } }
-    else if (c === 'lvprev') { LV().prev[+el.dataset.i][el.dataset.f] = +el.value; view.dirty = true; save(); }
+    else if (c === 'lvprev') { LV().prev[+el.dataset.i][el.dataset.f] = (el.dataset.f === 'y' && el.value === '') ? '' : +el.value; view.dirty = true; save(); }
     else if (c === 'rem') { DB.settings.reminderOn = el.checked; view.dirty = true; save(); scheduleNative(); }
   });
   document.addEventListener('input', (e) => {
@@ -1709,7 +2000,8 @@
     document.title = tr(document.title);
   }
 
-  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
+  if (IS_APK) { if (navigator.serviceWorker) navigator.serviceWorker.getRegistrations().then((rs) => rs.forEach((r) => r.unregister())).catch(() => {}); }
+  else if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
   /* ---- install + welcome flow (after the language is chosen) ---- */
   let deferredInstall = null;
   const isStandalone = () => (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
@@ -1778,7 +2070,7 @@
     if (!S.welcomed && (Number(S.baseSalary) > 0 || S.name)) { S.welcomed = S.welcomeSeen = S.onboarded = true; save(); if (!S.noticeSeen) showNotice(); return; } /* existing user */
     if (S.welcomed) { if (!S.noticeSeen) showNotice(); return; }
     if (!S.welcomeSeen) return showWelcome();
-    if (!S.onboarded && !S.installed && !isStandalone()) return showInstallScreen();
+    if (!S.onboarded && !S.installed && !isStandalone() && !IS_APK) return showInstallScreen();
     showDetails();
   }
   ensureLegacy(DB); lvInit();
@@ -1791,4 +2083,7 @@
   render();
   scheduleNative();
   setTimeout(reminderTick, 1500);
+  setTimeout(checkUpdate, 2000);
+  loadCfg();
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - updAt > 1800000) checkUpdate(); });
 })();
