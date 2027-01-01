@@ -5,11 +5,11 @@
   const apkTxt = (t) => (IS_APK ? t.replace('Google Chrome එකේ දත්ත මැකුවොත්', 'ඇප් එකේ දත්ත (ෆෝන් Settings → Apps → Duty Desk → Storage → Clear data) මැකුවොත්').replace('ෆෝන් එකේ Google Chrome තුළ පමණි', 'ෆෝන් එකේ මේ ඇප් එක තුළ පමණි').replace(/, Google Chrome එකේ දත්ත මැකුවොත් ඇප් එකේ දත්ත නැති වේ/, ', ඇප් එකේ දත්ත මැකුවොත් ඒවා නැති වේ') : t);
   let lnPlugin = null;
   function apkPlugin(n) { try { return window.Capacitor.registerPlugin(n); } catch (e) { return null; } }
-  if (window.__BUILD !== '47' || !window.OT || window.OT.BUILD !== '47') { /* mixed cached files: clear caches once and reload */
+  if (window.__BUILD !== '60' || !window.OT || window.OT.BUILD !== '60') { /* mixed cached files: clear caches once and reload */
     try { if (!sessionStorage.getItem('ot.heal')) { sessionStorage.setItem('ot.heal', '1');
       Promise.all([(navigator.serviceWorker ? navigator.serviceWorker.getRegistrations().then((rs) => Promise.all(rs.map((r) => r.unregister()))) : 0), (window.caches ? caches.keys().then((ks) => Promise.all(ks.map((k) => caches.delete(k)))) : 0)]).then(() => location.reload(), () => location.reload()); return; } } catch (e) {}
     const sp = document.getElementById('splash'); if (sp) sp.remove();
-    document.body.insertAdjacentHTML('afterbegin', '<div style="padding:24px;font:16px system-ui">ඇප් එක නිවැරදිව load වුණේ නැත. අන්තර්ජාලයට සම්බන්ධ වී පිටුව refresh කරන්න (නැතිනම් Chrome → Settings → Site settings → Clear data කරන්න, ඒ සඳහා කලින් backup ගන්න).</div>');
+    document.body.insertAdjacentHTML('afterbegin', '<div style="padding:24px;font:16px system-ui">ඇප් එක නිවැරදිව load වුණේ නැත. අන්තර්ජාලයට සම්බන්ධ වී පිටුව refresh කරන්න ' + (IS_APK ? '(නැතිනම් ඇප් එක වසා නැවත විවෘත කරන්න).' : '(නැතිනම් Chrome → Settings → Site settings → Clear data කරන්න, ඒ සඳහා කලින් backup ගන්න).') + '</div>');
     return;
   }
   const KEY = 'ot.calc.v1';
@@ -48,7 +48,7 @@
 
   /* ---------- helpers ---------- */
   const $ = (s, r) => (r || document).querySelector(s);
-  const APP_VER = 'v47';
+  const APP_VER = 'v60';
   const fmtL = (n) => (n % 1 ? (Math.floor(n) || '') + '½' : String(n));
   let NOTE_SI = 'මෙය අතිකාල / නිවාඩු දින දීමනා ගණනය කිරීම, වවුචර් මුද්‍රණය කර ගැනීම හා නිවාඩු සටහන් තබා ගැනීම පහසු කර ගැනීම සඳහා, මගේ පුද්ගලික භාවිතයට නිර්මාණය කළ ඇප් එකකි. කිහිප දෙනෙකුගේ ඉල්ලීම නිසා තවත් අයෙකුට භාවිතා කිරීමට පහසු වන අයුරින් සකසා ඇත. කැමති කෙනෙකුට එය භාවිතා කළ හැක. ගණනය කිරීම් සහ වවුචර් ආයතනයේ නීති රීතිවලට අනුකූලදැයි භාවිතයට පෙර ඔබම පරීක්ෂා කර ගන්න. මෙම ඇප් එක භාවිතයෙන් මතු විය හැකි කිසිදු නීතිමය හෝ මූල්‍යමය ගැටලුවකට මම වගකියන්නේ නැත; එය භාවිත කරන්නාගේම වගකීමකි.';
   const NOTE_EN = 'This app was created for my own personal use, to make overtime and holiday-duty allowance calculations and voucher preparation easier. Anyone is welcome to use it. It is not an official government application. Please check, before using it, that the calculations and vouchers comply with your own institution\'s rules. The developer accepts no responsibility for any legal or financial issues that may arise from using this app; its use is at the user\'s own responsibility.';
@@ -190,27 +190,35 @@
     let out = updCard() + backupBanner() + yearCard();
     // reminder banner
     const te = DB.entries[t];
-    const partial = !!te && te.status === 'worked' && (!te.in || !te.out);
-    const dueNow = DB.settings.reminderOn && inMonth && (!te || partial) && (() => { const n = new Date(); return n.getHours() * 60 + n.getMinutes() >= OT.toMin(DB.settings.reminderTime); })();
+    const nightWait = !te && nightOpen(OT.addDays(t, -1));
+    const pv0 = DB.entries[OT.addDays(t, -1)];
+    const contDay = !te && !!pv0 && pv0.status === 'worked' && !!pv0.overnight && !!pv0.in && !!pv0.out;
+    const nightPend = !!te && te.status === 'worked' && !!te.overnight && !!te.in && !te.out;
+    const partial = !!te && te.status === 'worked' && (!te.in || !te.out) && !nightPend;
+    const dueNow = DB.settings.reminderOn && inMonth && (!te || partial) && !nightPend && !contDay && !nightOpen(OT.addDays(t, -1)) && (() => { const n = new Date(); return n.getHours() * 60 + n.getMinutes() >= OT.toMin(DB.settings.reminderTime); })();
     if (dueNow) out += '<div class="banner"><span>' + (partial ? 'අද පිටවීම තවම සටහන් කර නෑ' : 'අද පැමිණීම/පිටවීම තවම සටහන් කර නෑ') + '</span><button class="btn sm gold" data-a="edit" data-d="' + t + '">සටහන් කරන්න</button></div>';
+    [String(+t.slice(0, 4) - 1), t.slice(0, 4)].forEach((yy) => { const ic = incDays(yy); if (ic.length) out += '<div class="banner" style="background:var(--warnbg,#fff4d6);color:var(--warn,#7a5200)"><span><b>⚠ ' + yy + ' වසරේ අසම්පූර්ණ දින ' + ic.length + ' ක් ඇත</b> (පැමිණීම හෝ පිටවීම නැත)</span><button class="btn sm gold" data-a="incopen" data-y="' + yy + '">බලන්න ➜</button></div>'; });
     { const un = unrecorded('0000-00-00', OT.addDays(t, -3)).filter((d) => !DB.claims[d.slice(0, 7)]);
       if (un.length) out += '<div class="banner" style="background:var(--warnbg,#fff4d6);color:var(--warn,#7a5200);flex-direction:column;align-items:stretch;gap:6px"><span><b>සටහන් නැති දින ' + un.length + ' ක් ඇත:</b> ' + un.slice(0, 8).map((d) => d.slice(5).replace('-', '/')).join(', ') + (un.length > 8 ? ' …' : '') + '<br>සේවය කළා නම් පැමිණීම / පිටවීම සටහන් කරන්න, නිවාඩු / OFF නම් ඒ බව සටහන් කරන්න.</span><button class="btn sm gold" data-a="gotounrec" data-d="' + un[0] + '">සටහන් කරන්න ➜</button></div>'; }
     { const nm = String(DB.settings.name || '').trim(), dg = String(DB.settings.designation || '').trim(); if (nm || dg) out += '<div class="card" style="padding:10px 14px"><div style="font-weight:700">' + esc(nm) + '</div>' + (dg ? '<div class="mute">' + esc(dg) + '</div>' : '') + '</div>'; }
+    { const y = OT.addDays(t, -1); if (nightOpen(y)) out += '<div class="card" style="border-left:4px solid var(--gold,#e8b53a)"><div class="mute">ඊයේ රාත්‍රී සේවය (' + hm(DB.entries[y].in) + ' → N)</div><div style="font-weight:700;margin:4px 0 8px">පිටවීම තවම සටහන් කර නෑ</div><div class="row" style="gap:8px"><button class="btn gold" style="flex:1" data-a="nightout">පිටවීම = දැන්</button><button class="btn alt" style="flex:1" data-a="nightother" data-d="' + y + '">වෙනත් වේලාවක්</button></div></div>'; }
     // today card
     const tt = OT.dayTypeOf(t, hol);
     const tr = sm.rows.find((r) => r.date === t);
     out += '<div class="card"><div class="row sb"><div><div class="mute">අද</div><div style="font-weight:700">' + esc(longDate(t)) + '</div>' +
       '<div class="mute">' + (tt === 'weekday' ? TYPE_NAME[tt] : (tt === 'holiday' ? TYPE_NAME[tt] : 'සති අන්ත නිවාඩු දිනය') + (hol[t] ? '' : '')) + (hol[t] && tt !== 'weekday' ? ' · ' + esc(hol[t]) : (hol[t] ? ' · ' + esc(hol[t]) : '')) + '</div></div>' +
       '<div style="display:flex;flex-direction:column;gap:6px;flex:none">' +
-      (!te ? '<button class="btn gold" data-a="quick" data-f="in">පැමිණීම = දැන්</button>' : (partial && te.in && !te.out ? '<button class="btn gold" data-a="quick" data-f="out">පිටවීම = දැන්</button>' : '')) +
-      '<button class="btn' + (!te || (partial && te.in && !te.out) ? ' alt sm' : '') + '" data-a="edit" data-d="' + t + '">' + (te && !(partial && te.in && !te.out) ? 'Edit' : 'වෙනත් වේලාවක්') + '</button>' +
+      (nightWait ? '<div class="mute" style="max-width:150px;font-size:13px">ඊයේ රාත්‍රී සේවයේ පිටවීම මුලින් සටහන් කරන්න</div>' : contDay ? '<div class="chip ok" style="align-self:flex-start"><b>N</b> රාත්‍රී සේවයේ දිගුව</div>' : !te ? '<button class="btn gold" data-a="quick" data-f="in">පැමිණීම = දැන්</button>' : (partial && te.in && !te.out ? '<button class="btn gold" data-a="quick" data-f="out">පිටවීම = දැන්</button>' : '')) +
+      (nightWait ? '' : contDay ? '<button class="btn alt sm" data-a="edit" data-d="' + t + '">අද තවත් සේවයක් සටහන් කරන්න</button>' : '<button class="btn' + (!te || (partial && te.in && !te.out) ? ' alt sm' : '') + '" data-a="edit" data-d="' + t + '">' + (te && !(partial && te.in && !te.out) ? 'Edit' : 'වෙනත් වේලාවක්') + '</button>') +
       '<button class="btn alt sm" data-a="togcal">' + (view.showCal ? 'දින දර්ශනය වසන්න' : 'වෙනත් දිනයක් තෝරන්න') + '</button></div></div>';
     if (tr && te) {
       const e = explain(tr.res, tt);
       if (te.status === 'worked' && partial) out += '<div class="pv warn" style="margin-bottom:0">පැමිණීම ' + hm(te.in) + ' · පිටවීම ' + hm(te.out) + '<br>' + (te.out ? 'පැමිණීම තවම සටහන් කර නෑ' : 'පිටවන විට "පිටවීම = දැන්" හෝ "වෙනත් වේලාවක්" තෝරන්න') + '</div>';
+      else if (nightPend) out += '<div class="pv" style="margin-bottom:0">' + hm(te.in) + ' → <b>N</b> රාත්‍රී සේවය<br><span class="mute">පිටවීම ඊළඟ දවසේ ඇතුළත් කරන්න</span></div>';
       else if (te.status === 'worked') out += '<div class="pv ' + e.cls + '" style="margin-bottom:0">' + hm(te.in) + ' → ' + hm(te.out) + (te.overnight ? ' (ඊළඟ දවසේ)' : '') + '<br>' + e.t + '</div>';
       else out += '<div class="pv" style="margin-bottom:0">' + (te.status === 'leave' ? 'නිවාඩු' : 'off day') + '</div>';
     }
+    if (contDay) out += '<div class="pv" style="margin-bottom:0"><b>N</b> → ' + hm(pv0.out) + '<br><span class="mute">' + dayNum(OT.addDays(t, -1)) + ' දින ආරම්භ වූ රාත්‍රී සේවයේ දිගුවකි. ඒ සටහනට ඇතුළත්ය.</span></div>';
     out += '</div>';
     out += capCard(sm);
     // calendar
@@ -267,8 +275,9 @@
       let mid = '<span class="mute">සටහනක් නෑ</span>', right = '';
       { const lg0 = !row.entry && lvLogOf(row.date); const it0 = lg0 && logDays(lg0).find((q) => q.d === row.date); if (it0) mid = '<span class="chip mu">නිවාඩු – ' + (LVN[lvTypeOf(row.date)] || 'වර්ගය ?') + ' ' + fmtL(it0.amt) + '</span><br><span class="mute">SETTINGS හි ඇතුළත් කළ නිවාඩුවකි</span>'; }
       if (r.kind === 'worked' && r.valid) {
-        mid = hm(row.entry.in) + ' → ' + hm(row.entry.out) + (row.entry.overnight ? ' <span class="chip mu">ඊළඟ දවසේ</span>' : '');
-        right = (r.ot > 0 ? '<b style="color:var(--ok)">' + dur(r.ot) + '</b>' : '<span class="mute">OT නෑ</span>') + (r.allowance ? '<br><span class="chip ok">දීමනා</span>' : '') + (r.splitNext ? '<br><span class="mute">00:00 න් පසු ' + dur(r.splitNext) + ' → ඊළඟ මාසයට</span>' : '');
+        const nt = !!(row.entry.overnight && r.splitNext == null && r.night !== undefined);
+        mid = nt ? hm(row.entry.in) + ' → <span class="chip ok"><b>N</b></span>' : hm(row.entry.in) + ' → ' + hm(row.entry.out) + (row.entry.overnight ? ' <span class="chip mu">ඊළඟ දවසේ</span>' : '');
+        right = (nt ? '<svg style="position:absolute;right:62px;top:50%;bottom:-1px;width:9px;height:50%" viewBox="0 0 10 50" preserveAspectRatio="none"><path d="M0.5 0.5 Q5 0.5 5 8 L5 42 Q5 50 9.5 50" fill="none" stroke="var(--mute)" stroke-width="1.6" vector-effect="non-scaling-stroke"/></svg>' : r.ot > 0 ? '<b style="color:var(--ok)">' + dur(r.ot) + '</b>' : '<span class="mute">OT නෑ</span>') + (r.allowance ? '<br><span class="chip ok">දීමනා</span>' : '') + (r.splitNext ? '<br><span class="mute">00:00 න් පසු ' + dur(r.splitNext) + ' → ඊළඟ මාසයට</span>' : '');
       } else if (r.kind === 'worked') { mid = '<span style="color:var(--bad)">වැරදි වේලාවක්</span>'; }
       if (r.kind === 'worked' && r.valid) {
         if (r.adjFail) mid += '<br><span class="chip bad">ගෙවන්නේ නැත – ආසන්න වැඩකරන දිනයේ සේවය කර නැත</span>';
@@ -283,9 +292,11 @@
       }
       if (r.kind === 'leave') mid = '<span class="chip mu">නිවාඩු' + lvSfx(row.date) + '</span>';
       else if (r.kind === 'off') mid = '<span class="chip mu">off day</span>';
-      else if (r.kind === 'cont') { mid = '<span class="chip ok">රාත්‍රි සේවයේ දිගුව</span>'; if (r.from) mid += ' <span class="mute">' + dayNum(r.from) + ' සිට</span>'; if (r.ot > 0) right = '<b style="color:var(--ok)">' + dur(r.ot) + '</b>'; }
-      else if (r.kind === 'incomplete') mid = '<span style="color:var(--bad)">අසම්පූර්ණයි</span>';
-      list += '<div class="item' + cls + '" data-a="edit" data-g="1" data-d="' + row.date + '"><div class="d"><b>' + dayNum(row.date) + '</b><span>' + DAYS_S[wd(row.date)] + '</span></div>' +
+      else if (r.kind === 'cont') { mid = '<span class="chip ok"><b>N</b></span>'; const pr = r.from && sm.rows.find((q) => q.date === r.from);
+        if (pr && pr.entry && pr.entry.out && pr.res.splitNext == null) { mid += ' → <b>' + hm(pr.entry.out) + '</b>'; right = '<svg style="position:absolute;right:62px;top:-1px;bottom:50%;width:9px;height:calc(50% + 1px)" viewBox="0 50 10 50" preserveAspectRatio="none"><path d="M9.5 50 Q5 50 5 58 L5 92 Q5 99.5 0.5 99.5" fill="none" stroke="var(--mute)" stroke-width="1.6" vector-effect="non-scaling-stroke"/></svg><b style="position:absolute;right:6px;top:0;transform:translateY(-50%);background:var(--card,#fff);padding:0 4px;color:var(--ok);font-size:17px">' + dur(pr.res.ot) + '</b>'; }
+        else { if (r.from) mid += ' <span class="mute">' + dayNum(r.from) + ' සිට</span>'; if (r.ot > 0) right = '<b style="color:var(--ok)">' + dur(r.ot) + '</b>'; } }
+      else if (r.kind === 'incomplete') mid = (row.entry && nightPending(row.date)) ? hm(row.entry.in) + ' → <span class="chip ok"><b>N</b></span> ' + (nightOpen(row.date) ? '<span class="mute" style="font-size:13px">පිටවීම බලාපොරොත්තුවෙන්</span>' : '<span style="color:var(--bad);font-size:13px">පිටවීම නැත</span>') : '<span style="color:var(--bad)">අසම්පූර්ණයි</span>';
+      list += '<div class="item' + cls + '" style="position:relative" data-a="edit" data-g="1" data-d="' + row.date + '"><div class="d"><b>' + dayNum(row.date) + '</b><span>' + DAYS_S[wd(row.date)] + '</span></div>' +
         '<div class="m">' + mid + (row.holiday ? '<div class="mute">' + esc(row.holiday) + '</div>' : '') + '</div><div class="r">' + right + '</div></div>';
     }
     const claimed = DB.claims[view.month];
@@ -322,7 +333,8 @@
       '<div class="sep"></div><span><b>' + dvTxt + ' දීමනාව</b></span><b>' + money(sm.allowAmount) + '</b></div>' +
       (claimed ? '<p class="mute" style="margin:10px 0 0">✅ මෙම මාසය ' + new Date(claimed.at).toLocaleDateString() + ' දින Save කර ඇත. නැවත තහවුරු කළොත් අලුත් අගයන් ආදේශ වේ.</p>' : '') +
       '</div>';
-    const daysHtml = '<div class="card"><h2>දිනපතා සටහන්</h2>' + list + '</div>';
+    const hasN = sm.rows.some((q) => q.entry && q.entry.overnight);
+    const daysHtml = '<div class="card"><h2>දිනපතා සටහන්</h2>' + (hasN ? '<div class="mute" style="font-size:13px;margin:-4px 0 6px"><b>N</b> = රාත්‍රී සේවය</div>' : '') + list + '</div>';
     out +=
       '<div class="card"><h2>නිවාඩු සාරාංශය</h2><div class="tot">' +
       lb2('කෙටි නිවාඩු' + (sm.midShort ? ' <small>(රාජකාරි මැද ' + sm.midShort + ')</small>' : ''), shortR) + '<b>' + sm.shortLeaves + '</b>' +
@@ -334,6 +346,29 @@
     return '<div class="seg stabs">' + [['sum', 'සාරාංශය'], ['days', 'දිනපතා සටහන්'], ['vch', 'වවුචර්']].map(([k, n]) => '<button class="' + (k === ms ? 'on' : '') + '" data-a="mstab" data-s="' + k + '">' + n + '</button>').join('') + '</div>' + (ms === 'days' ? daysHtml : ms === 'vch' ? renderClaims() : out);
   }
 
+  /* ---------- incomplete days (this year): worked but arrival or departure missing ---------- */
+  function nightPending(d) { const e = DB.entries[d]; return !!(e && e.status === 'worked' && e.overnight && e.in && !e.out); }
+  function nightOpen(d) { const e = DB.entries[d]; return !!(e && e.status === 'worked' && e.overnight && e.in && !e.out && OT.addDays(d, 1) >= todayStr()); }
+  function incDays(year) {
+    const t = todayStr(); const y = String(year || t.slice(0, 4));
+    return Object.keys(DB.entries).filter((d) => d.slice(0, 4) === y && d < t && DB.entries[d] && DB.entries[d].status === 'worked' && (!DB.entries[d].in || !DB.entries[d].out) && !nightOpen(d)).sort();
+  }
+  function incPopup(year) {
+    const list = incDays(year); let p = document.getElementById('unrec'); if (p) p.remove();
+    if (!list.length) return;
+    p = document.createElement('div'); p.id = 'unrec';
+    p.style.cssText = 'position:fixed;inset:0;z-index:80;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:14px';
+    let o = '<div style="background:var(--card);color:var(--ink);border-radius:18px;padding:16px;width:100%;max-width:440px;max-height:92vh;overflow:auto"><b style="font-size:18px">' + list[0].slice(0, 4) + ' – අසම්පූර්ණ දින (' + list.length + ')</b>' +
+      '<p class="mute" style="margin:6px 0">මේ දිනවල පැමිණීම හෝ පිටවීම සටහන් කර නෑ. දිනයක් ඔබා අඩුවෙන් ඇති වේලාව ඇතුළත් කරන්න.</p>';
+    let cm = '';
+    list.forEach((d) => {
+      if (d.slice(0, 7) !== cm) { cm = d.slice(0, 7); o += '<div style="font-weight:700;margin-top:10px">' + MONTHS[+cm.slice(5) - 1] + '</div>'; }
+      const e = DB.entries[d];
+      o += '<div class="row sb" style="padding:6px 0;border-bottom:1px solid var(--line);gap:6px"><span><b>' + dayNum(d) + ' ' + DAYS_S[wd(d)] + '</b> <span class="mute" style="font-size:13px">· ' + (e.in ? 'පැමිණීම ' + e.in : 'පැමිණීම නැත') + ' · ' + (e.out ? 'පිටවීම ' + e.out : 'පිටවීම නැත') + '</span></span><button class="btn sm gold" data-a="' + (nightPending(d) ? 'unrecnight' : 'unrecedit') + '" data-d="' + d + '">' + (nightPending(d) ? 'පිටවීම ඇතුළත් කරන්න' : 'සටහන් කරන්න') + '</button></div>';
+    });
+    o += '<button class="btn alt block" style="margin-top:10px" data-a="unreccancel">වසන්න</button></div>';
+    p.innerHTML = o; document.body.appendChild(p);
+  }
   function unrecPopup(un) {
     let p = document.getElementById('unrec'); if (p) p.remove();
     p = document.createElement('div'); p.id = 'unrec';
@@ -389,10 +424,10 @@
   const sumKey = (x) => JSON.stringify([x.otMin, x.payMin, x.allowDays, x.allowPay, x.otAmount, x.allowAmount, x.hourly, x.daily, x.rows.filter((r) => r.res.kind === 'worked').length]);
   function claimStale(k) { const c = DB.claims[k]; return !c || sumKey(c.sum) !== sumKey(OT.summarize(k, DB.entries, DB.settings, H())); }
   function renderClaims() {
-    const keys = Object.keys(DB.claims).sort().reverse();
+    const keys = DB.claims[view.month] ? [view.month] : [];
     const mk = '<div class="card"><h2>' + monthLabel(view.month) + '</h2><button class="btn gold block" data-a="claim">වවුචර් සකසන්න</button></div>';
-    if (!keys.length) return mk + '<div class="card mute"><p style="margin:0">තවම SAVE කල වවුචර් නෑ. වවුචරයක් සැකසීමට "වවුචර් සකසන්න" බොත්තම Click කරන්න.</p></div>';
-    return mk + keys.map((k) => {
+    if (!keys.length) return mk;
+    return keys.map((k) => {
       const c = DB.claims[k];
       if (claimStale(k)) {
         return '<div class="card" style="border:2px solid #e8b53a"><div class="row sb"><b>' + monthLabel(k) + '</b><span class="chip warn">මාසයේ දත්ත වෙනස් වී ඇත</span></div>' +
@@ -718,8 +753,8 @@
       (L.log.length ? L.log.slice().sort((a, b) => (a.from < b.from ? -1 : 1)).map((x) => { const n = logDays(x).reduce((q, i) => q + i.amt, 0); return '<div class="row" style="gap:6px;margin-bottom:8px;align-items:center"><div style="flex:1;min-width:0"><b>' + x.from.slice(5).replace('-', '.') + (x.to !== x.from ? ' – ' + x.to.slice(5).replace('-', '.') : '') + '</b><br><small class="mute">' + (fmtL(n) || '0') + ' ' + (n === 1 ? 'දවස' : 'දින') + (x.sh ? ' · පළමු දවසේ හවස් වරුව' : '') + (x.eh ? ' · අවසන් දවසේ උදේ වරුව' : '') + '</small></div>' + lvSel(x.from, x.t, 'width:110px').replace('data-c="lvtype"', 'data-c="lvtype" data-log="1"') + '<button class="btn alt sm" data-a="lvdel" data-d="' + x.from + '">✕</button></div>'; }).join('') : '') +
       '<div class="f"><span>සිට</span>' + dateSel('lvFrom', todayStr()) + '</div>' +
       '<div class="f"><span>දක්වා (එක් දවසක් හෝ වරුවක් නම් හිස්ව තබන්න)</span>' + dateSel('lvTo', todayStr(), null, true) + '</div>' +
-      '<label class="sw"><input type="checkbox" id="lvSh"><span>පළමු දවසේ හවස් වරුව පමණි (උදේ සේවයේ, හවසට නිවාඩු)</span></label>' +
-      '<label class="sw"><input type="checkbox" id="lvEh"><span>අවසන් දවසේ උදේ වරුව පමණි (උදේ නිවාඩු, හවසට සේවය)</span></label>' +
+      '<label class="sw"><input type="checkbox" id="lvSh"><span>පළමු දවසේ හවස් වරුව පමණි (උදේ සේවයේ, හවස නිවාඩු)</span></label>' +
+      '<label class="sw"><input type="checkbox" id="lvEh"><span>අවසන් දවසේ උදේ වරුව පමණි (උදේ නිවාඩු, හවස සේවයේ)</span></label>' +
       '<label class="f"><span>වර්ගය</span><select id="lvType"><option value="c">අනියම්</option><option value="v">විවේක</option><option value="p">පසුගිය වසරේ ඉතිරි විවේක</option><option value="o">රාජකාරි</option><option value="l">හිලව්</option><option value="q">ඉකුත් නිවාඩු</option></select></label>' +
       '<button class="btn alt block" data-a="lvadd">+ නිවාඩුවක් එක් කරන්න</button></div>';
     h += '<div class="card"><h2>හිලව් නිවාඩු සඳහා ඉතිරි කරගත් දින</h2><p class="mute" style="margin-top:0">ඇප් එක භාවිතා කිරීමට පෙර හිලව් නිවාඩු වෙනුවෙන් ඉතිරි කරගත් සෙනසුරාදා / ඉරිදා / ර.ප්‍ර.නි. දින මෙතැනින් එක් කරන්න.</p>' +
@@ -850,13 +885,13 @@
       h += '<div class="card"><h2>REMINDERS</h2><label class="sw"><input type="checkbox" ' + (S.reminderOn ? 'checked' : '') + ' data-c="rem"><span>දිනපතා පැමිණිම / පිටවීම සටහන් කරන්න මතක් කරන්න</span></label>' +
         '<div class="f"><span>මතක් කල යුතු වේලාව</span>' + tsel('rem', S.reminderTime || '20:00') + '</div>' +
         '<button class="btn alt sm" data-a="notif">ALLOW NOTIFICATIONS</button>' +
-        '<p class="mute" style="margin-bottom:0">ඇප් එක විවෘතව තිබෙන විට වේලාව පැමිණි විට දැනුම්දීමක් සහ බැනරයක් පෙන්වයි.</p></div>';
+        '<p class="mute" style="margin-bottom:0">' + (IS_APK ? 'ඇප් එක වසා තිබුණත් නියමිත වේලාවට දැනුම්දීමක් පෙන්වයි.' : 'ඇප් එක විවෘතව තිබෙන විට වේලාව පැමිණි විට දැනුම්දීමක් සහ බැනරයක් පෙන්වයි.') + '</p></div>';
       h += '<div class="card" id="bkcard"><h2>DATA BACKUP/RESTORE</h2><div class="row" style="flex-wrap:wrap"><button class="btn sm" data-a="backup">BACKUP</button>' +
         '<label class="btn alt sm" style="cursor:pointer">RESTORE FROM BACKUP FILE<input type="file" accept="application/json,.json,text/plain,.txt" id="restore" hidden></label></div>' +
         apkTxt('<p class="mute" style="margin-bottom:0">Google Chrome එකේ දත්ත මැකුවොත් ඇප් එකේ දත්ත නැති වේ, ඒ නිසා දින 03කට වතාවක්වත් BACKUP එකක් ගන්න.</p></div>');
       h += '<!--OUT-->';
       h += '<div class="card" style="text-align:center;margin-top:12px"><div style="display:flex;justify-content:center;margin-bottom:10px">' + nrLogo(72) + '</div>' +
-        '<button class="btn block" data-a="aboutapp">About App</button><div id="aboutAppBox" style="display:none;margin:10px 0;text-align:left"><div style="font-weight:700" data-a="vtap">Duty Desk · Version 2.0' + (isAdmin() ? ' · 🔓' : '') + '</div><div class="mute" style="font-size:12px">අතිකාල · දීමනා · නිවාඩු</div><div class="mute" style="margin-top:6px;line-height:1.6">' + lg(NOTE_SI, NOTE_EN) + '<div style="font-weight:700;margin-top:14px;text-align:center;color:#D97706">Made by Nalin Ranasinghe</div><div style="font-size:11px;text-align:center;color:#3B82F6;font-weight:600">with Claude.ai</div></div></div>';
+        '<button class="btn block" data-a="aboutapp">About App</button><div id="aboutAppBox" style="display:none;margin:10px 0;text-align:left"><div style="font-weight:700" data-a="vtap">Duty Desk · Version 3.0' + (isAdmin() ? ' · 🔓' : '') + '</div><div class="mute" style="font-size:12px">අතිකාල · දීමනා · නිවාඩු</div><div class="mute" style="margin-top:6px;line-height:1.6">' + lg(NOTE_SI, NOTE_EN) + '<div style="font-weight:700;margin-top:14px;text-align:center;color:#D97706">Made by Nalin Ranasinghe</div><div style="font-size:11px;text-align:center;color:#3B82F6;font-weight:600">with Claude.ai</div></div></div>';
     }
     return h;
   }
@@ -886,6 +921,8 @@
       lg('එක් වේලාවක් පමණක් ඇතුළත් කර SAVE කරන්නත්, අනෙක් වේලාව පසුව ඇතුලත් කරන්නත් පුළුවන් (අසම්පූර්ණ දින ලකුණු වේ).', 'You may save only one time and add the other later (such days are marked incomplete).'),
       lg('පෙර දිනයක් සඳහා "වෙනත් දිනයක් තෝරන්න" හෝ "මාසය" පිටුවෙන් දිනය CLICK කර වේලාවන් ඇතුළත් කරන්න. සේවයට නොපැමිණි දිනයක සාමාන්‍ය දවසක නම් "නිවාඩු" හෝ විවේක දිනයක නම් "OFF DAY" ලෙස සලකුණු කරන්න.', 'For an earlier date tap "Pick another date" or open the Month tab and tap the day. Mark leave days as "Leave".'),
       lg('රාත්‍රී සේවය නම් "රාත්‍රී සේවය" ඔන් කර, පිටවීම ඊළඟ දවසේ වේලාව ඇතුළත් කරන්න.', 'For overnight duty switch on "Overnight duty" and enter the departure time of the next day.'),
+      lg('රාත්‍රී සේවයේ පිටවීම පසුව ඇතුළත් කළ හැක: ඊයේ පැමිණීම දාලා "රාත්‍රී සේවය" ටික් කර පිටවීම හිස්ව SAVE කරන්න. පසුවදා මුල් පිටුවේ එන "පිටවීම = දැන්" (හෝ "වෙනත් වේලාවක්") මගින් පිටවීම ඇතුළත් කරන්න. ඊළඟ දවසේ සටහනේ පිටවීම පමණක් ඇතුළත් කළත් එය ඒ රාත්‍රී සේවයට සම්බන්ධ වේ.', 'For night duty you may save the arrival now with "Overnight duty" ticked and add the departure the next day from the Home page ("Departure = now" or "Other time").'),
+      lg('රාත්‍රී සේවයක් "මාසය" පිටුවේ දිනපතා සටහන්වල සහ පොදු 35 අ වවුචරයේ දින දෙකට එක් සඟල වරහනකින් බැඳ, මුළු අතිකාල පැය ගණන සමඟ පෙන්වයි. මාසය පිටුවේ ඒ දින දෙකේම N ලකුණ පෙනේ (N = රාත්‍රී සේවය).', 'An overnight duty is shown across both days with one brace and the total OT hours, marked N (N = night duty).'),
       lg('සුරැකි දවසක් "මාසය" පිටුවෙන් හෝ දින දර්ශනයෙන් නැවත ඔබන විට "මේ දවසේ සටහන් දැනටමත් Save වී ඇත. වෙනස් කරන්න අවශ්‍යද?" කියා අසයි. වෙනස් කරන්න නම් Yes තෝරන්න.', 'සුරැකි දවසක් "මාසය" පිටුවෙන් හෝ දින දර්ශනයෙන් නැවත ඔබන විට "මේ දවසේ සටහන් දැනටමත් Save වී ඇත. වෙනස් කරන්න අවශ්‍යද?" කියා අසයි. වෙනස් කරන්න නම් Yes තෝරන්න.'),
       lg('පැමිණීම / පිටවීම වේලාව තෝරන කවුළුවේ ඉහළින් දිනය (උදා: Nov 28) පෙන්වයි. පළමුව පැය තෝරන්න, ඉන්පසු විනාඩි කවුළුවට යයි; නැවත යාමට "‹ පැය" හෝ "විනාඩි ›" තෝරන්න.', 'පැමිණීම / පිටවීම වේලාව තෝරන කවුළුවේ ඉහළින් දිනය (උදා: Nov 28) පෙන්වයි. පළමුව පැය තෝරන්න, ඉන්පසු විනාඩි කවුළුවට යයි; නැවත යාමට "‹ පැය" හෝ "විනාඩි ›" තෝරන්න.'),
       lg('යම් දවසක OT හෝ දීමනා ගන්නේ නැත්නම් දවසේ කවුළුවේ "අද OT / දීමනා ගන්නේ නැත" ටික් කරන්න. වවුචර් සකසන විට විශේෂ දින කවුළුවේ ඒ දවස ටික් වී පෙනේ; එහිදී උදේ OT පමණක්, හවස OT පමණක්, දීමනාව නොගැනීම, OT / දීමනා දෙකම නොගැනීම හෝ හිලව් නිවාඩුවකට ඉතිරි කිරීම තෝරන්න.', 'යම් දවසක OT හෝ දීමනා ගන්නේ නැත්නම් දවසේ කවුළුවේ "අද OT / දීමනා ගන්නේ නැත" ටික් කරන්න. වවුචර් සකසන විට විශේෂ දින කවුළුවේ ඒ දවස ටික් වී පෙනේ; එහිදී උදේ OT පමණක්, හවස OT පමණක්, දීමනාව නොගැනීම, OT / දීමනා දෙකම නොගැනීම හෝ හිලව් නිවාඩුවකට ඉතිරි කිරීම තෝරන්න.'),
@@ -966,7 +1003,7 @@
 
   /* ---------- editor sheet ---------- */
   let draft = null, draftDate = null;
-  let tpTarget = 'tin', tpStage = 'h';
+  let tpTarget = 'tin', tpStage = 'h', nightExitOnly = '';
   function tsel(id, v) {
     return '<button type="button" class="tbtn" id="b_' + id + '" data-a="tpsel" data-id="' + id + '">' + (v ? esc(v) : '--:--') + '</button><input type="hidden" id="' + id + '" value="' + esc(v || '') + '">';
   }
@@ -976,7 +1013,8 @@
     let p = document.getElementById('tpop');
     if (!p) { p = document.createElement('div'); p.id = 'tpop'; p.style.cssText = 'position:fixed;inset:0;z-index:70;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:14px'; document.body.appendChild(p); }
     const hid = document.getElementById(tpTarget), cur = (hid ? hid.value : '') || '', [hh, mm] = cur.split(':');
-    const who = tpTarget === 'rem' ? lg('මතක් කරන වේලාව', 'Reminder time') : ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][+draftDate.slice(5, 7) - 1] + ' ' + dayNum(draftDate) + ' · ' + (tpTarget === 'tin' ? lg('පැමිණීම', 'Arrival') : lg('පිටවීම', 'Departure'));
+    const hd = (tpTarget === 'tout' && draft && draft.overnight) ? OT.addDays(draftDate, 1) : draftDate;
+    const who = tpTarget === 'rem' ? lg('මතක් කරන වේලාව', 'Reminder time') : ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][+hd.slice(5, 7) - 1] + ' ' + dayNum(hd) + ' · ' + (tpTarget === 'tin' ? lg('පැමිණීම', 'Arrival') : lg('පිටවීම', 'Departure'));
     let o = '<div style="background:var(--card);color:var(--ink);border-radius:18px;padding:14px;width:100%;max-width:380px;max-height:90vh;overflow:auto"><div class="row sb" style="margin-bottom:8px"><b>' + who + ' - ' + (tpStage === 'h' ? lg('පැය තෝරන්න', 'Select hour') : (hh || '--') + ' : ' + lg('විනාඩි තෝරන්න', 'Select minutes')) + '</b><button type="button" class="btn alt sm" data-a="tpclose">✕</button></div>';
     if (tpStage === 'h') {
       o += '<div class="tg h">';
@@ -1011,7 +1049,7 @@
     renderSheet();
   }
   function sheetHTML(html) { $('#sheet').innerHTML = html; $('#sheet').classList.add('on'); $('#scrim').classList.add('on'); }
-  function closeSheet() { $('#sheet').classList.remove('on'); $('#scrim').classList.remove('on'); }
+  function closeSheet() { nightExitOnly = ''; $('#sheet').classList.remove('on'); $('#scrim').classList.remove('on'); }
   function renderSheet() {
     const ds = draftDate, S = DB.settings, hol = H();
     const type = OT.dayTypeOf(ds, hol);
@@ -1022,9 +1060,11 @@
     h += '<div class="seg"><button data-a="st" data-s="worked" class="' + (draft.status === 'worked' ? 'on' : '') + '">සේවය කළා</button>' +
       '<button data-a="st" data-s="' + off + '" class="' + (draft.status === off ? 'on' : '') + '">' + (wdy ? 'නිවාඩු' : 'off day') + '</button></div>';
     if (draft.status === 'worked') {
-      h += '<div class="grid2"><label class="f"><span>පැමිණීම</span>' + tsel('tin', draft.in) + '</label>' +
+      const pe0 = DB.entries[OT.addDays(ds, -1)], blk = !!(pe0 && pe0.status === 'worked' && pe0.overnight && pe0.in && !pe0.out && !(DB.entries[ds] && DB.entries[ds].in) && !draft.in);
+      const xo = (nightExitOnly === ds && draft.overnight && draft.in) || blk;
+      h += '<div class="grid2"><label class="f"><span>පැමිණීම</span>' + (xo ? tsel('tin', draft.in).replace('data-a="tpsel"', 'disabled style="opacity:.55"') : tsel('tin', draft.in)) + '</label>' +
         '<label class="f"><span>පිටවීම' + (draft.overnight ? ' (ඊළඟ දවසේ)' : '') + '</span>' + tsel('tout', draft.out) + '</label></div>' +
-        '<div class="row" style="margin:-4px 0 6px"><button class="btn alt sm" data-a="now" data-f="in">පැමිණීම = දැන්</button><button class="btn alt sm" data-a="now" data-f="out">පිටවීම = දැන්</button></div>' + tpanel() +
+        '<div class="row" style="margin:-4px 0 6px">' + (xo ? '' : '<button class="btn alt sm" data-a="now" data-f="in">පැමිණීම = දැන්</button>') + '<button class="btn alt sm" data-a="now" data-f="out">පිටවීම = දැන්</button></div>' + tpanel() +
         '<label class="sw"><input type="checkbox" id="ovn" ' + (draft.overnight ? 'checked' : '') + '><span>රාත්‍රී සේවය (පිටවීම ඊළඟ දවසේ)</span></label>' +
         '<label class="sw"><input type="checkbox" id="asp" ' + (draft.askSp ? 'checked' : '') + '><span>අද OT / දීමනා ගන්නේ නැත</span></label>' +
         '<label class="sw"><input type="checkbox" id="nol" ' + (draft.noLimit || draft.overnight ? 'checked' : '') + (draft.overnight ? ' disabled' : '') + '><span>අද OT වේලාව සීමාවක් නැත</span></label>' +
@@ -1077,19 +1117,30 @@
       UPD = u; if (u && view.tab === 'home') render();
     } catch (e) { /* offline – ignore */ }
   }
+  function updImg(o) {
+    let u = o && o.image ? String(o.image).trim() : '';
+    if (!u) return '';
+    if (!/^https:\/\//i.test(u)) { if (!/^[\w\-./]+$/.test(u) || /^\/\//.test(u) || u.indexOf('..') >= 0) return ''; u = (IS_APK ? APK_BASE : '') + u; }
+    return '<img src="' + esc(u) + '" alt="" loading="lazy" onerror="this.remove()" style="display:block;width:100%;max-height:240px;object-fit:cover;border-radius:10px;margin:8px 0">';
+  }
   function updCard() {
     if (!UPD || updHide) return '';
     const j = UPD.j;
     if (UPD.kind === 'build') {
-      return '<div class="card" style="border:2px solid var(--gold,#e8b53a)"><b>🔔 අලුත් version එකක් ඇත' + (j.version ? ' (Version ' + esc(String(j.version)) + ')' : '') + '</b>' + (j.notes ? '<p style="margin:6px 0">' + esc(j.notes) + '</p>' : '') +
+      return '<div class="card" style="border:2px solid var(--gold,#e8b53a)"><b>🔔 අලුත් version එකක් ඇත' + (j.version ? ' (Version ' + esc(String(j.version)) + ')' : '') + '</b>' + updImg(j) + (j.notes ? '<p style="margin:6px 0">' + esc(j.notes) + '</p>' : '') +
         (IS_APK ? (j.apk ? '<a class="btn gold block" href="' + esc(j.apk) + '" target="_blank" rel="noopener" style="text-align:center;text-decoration:none">⬇ අලුත් APK එක download කරන්න</a>' : '') : '<button class="btn gold block" data-a="updnow">දැන් Update කරන්න</button>') +
         '<button class="btn alt sm" style="margin-top:6px" data-a="updlater">පසුව</button></div>';
     }
     const n = UPD.n;
+    if (n.imageOnly && n.image && updImg(n)) {
+      return '<div class="card" data-a="upddismiss" style="padding:0;position:relative;overflow:hidden;border:2px solid var(--gold,#e8b53a)">' +
+        updImg(n).replace('margin:8px 0', 'margin:0').replace('max-height:240px', 'max-height:280px').replace('border-radius:10px', 'border-radius:0').replace('onerror="this.remove()"', 'onerror="this.parentNode.remove()"') +
+        '<button data-a="upddismiss" aria-label="close" style="position:absolute;top:8px;right:8px;width:32px;height:32px;border-radius:50%;border:0;background:rgba(0,0,0,.55);color:#fff;font-size:18px;line-height:32px;padding:0">✕</button></div>';
+    }
     const its = Array.isArray(n.items) ? n.items.map((it, i) => '<div style="display:flex;gap:8px;align-items:flex-start;margin:8px 0">' + (it.help || it.go ? '<button class="btn alt sm" style="min-width:34px;padding:4px 8px" data-a="helpgo" data-h="' + esc(it.help || '') + '" data-g="' + esc(it.go || '') + '" data-f="' + esc(it.find || '') + '">?</button>' : '<span style="min-width:34px"></span>') + '<div>' + (i + 1) + '. ' + esc(it.text || '') + '</div></div>').join('') : '';
-    return '<div class="card" style="border:2px solid var(--gold,#e8b53a)"><b>' + esc(n.title || '🔔 පණිවිඩයක්') + '</b>' + its + (n.text ? '<p style="margin:6px 0;white-space:pre-line">' + esc(n.text) + '</p>' : '') +
+    return '<div class="card" style="border:2px solid var(--gold,#e8b53a)"><b>' + esc(n.title || '🔔 පණිවිඩයක්') + '</b>' + updImg(n) + its + (n.text ? '<p style="margin:6px 0;white-space:pre-line">' + esc(n.text) + '</p>' : '') +
       (n.url ? '<a class="btn gold block" href="' + esc(n.url) + '" target="_blank" rel="noopener" style="text-align:center;text-decoration:none">' + esc(n.label || 'විවෘත කරන්න') + '</a>' : '') +
-      '<button class="btn alt sm" style="margin-top:6px" data-a="upddismiss">OK, තේරුණා</button></div>';
+      '<button class="btn alt sm" style="margin-top:6px" data-a="upddismiss">OK</button></div>';
   }
   function nativeLN() { if (!IS_APK) return null; if (!lnPlugin) lnPlugin = apkPlugin('LocalNotifications'); return lnPlugin; }
   function scheduleNative() {
@@ -1312,8 +1363,11 @@
         if (res.overnight) {
           const post = res.post || 0;
           const pre = res.splitNext != null ? res.ot : res.ot - post;
+          if (res.splitNext == null && post > 0 && res.ot > 0) { out.push({ date: r.date, in: e.in, out: '--', min: res.ot, g: 1 }); out.push({ date: OT.addDays(r.date, 1), in: '--', out: e.out, min: 0, g: 2 }); }
+          else {
           if (pre > 0) out.push({ date: r.date, in: e.in, out: '24:00', min: pre });
           if (res.splitNext == null && post > 0) out.push({ date: OT.addDays(r.date, 1), in: '00:00', out: e.out, min: post });
+          }
         } else if (res.ot > 0) { const to = e.otTo && OT.toMin(e.otTo) < OT.toMin(e.out) ? e.otTo : e.out; out.push({ date: r.date, in: e.in, out: to, min: res.ot }); }
       } else if (res.kind === 'cont' && res.ot > 0) {
         out.push({ date: r.date, in: '00:00', out: (res.contEntry || {}).out, min: res.ot });
@@ -1350,7 +1404,7 @@
     const At = (x, y0, txt, css) => A(x, +mapTop(y0).toFixed(2), txt, css);
     const Ab = (x, y0, txt, css) => A(x, +mapBot(y0).toFixed(2), txt, css);
     const chunks = [];
-    for (let i = 0; i < Math.max(rows.length, 1); i += PER) chunks.push(rows.slice(i, i + PER));
+    { let cur = []; rows.forEach((r) => { if (cur.length >= PER || (r.g === 1 && cur.length >= PER - 1)) { chunks.push(cur); cur = []; } cur.push(r); }); if (cur.length || !chunks.length) chunks.push(cur); }
     const pages = chunks.map((ch, ci) => {
       const last = ci === chunks.length - 1;
       const L = Math.max(MINL, ch.length), pitch = BH / L;
@@ -1372,7 +1426,7 @@
       if (s.capH != null) f += C(100.4, 169.9, mapTop(279), String(s.capH));
       if (codeLine) f += C(169.9, 369.7, mapTop(287) - 2.84, codeLine, 'font-size:8.6pt');
       /* 7. table body */
-      for (let i = 1; i < L; i++) f += '<div style="position:absolute;left:47.9pt;width:171pt;top:' + (BT + i * pitch).toFixed(2) + 'pt;border-top:.6pt dotted #000"></div>';
+      for (let i = 1; i < L; i++) f += '<div style="position:absolute;left:47.9pt;width:' + (ch[i] && ch[i].g === 2 ? 118.8 : 171) + 'pt;top:' + (BT + i * pitch).toFixed(2) + 'pt;border-top:.6pt dotted #000"></div>';
       const fs = Math.min(9, Math.round(pitch * 0.62 * 10) / 10);
       ch.forEach((r, i) => {
         const top = BT + i * pitch;
@@ -1380,7 +1434,13 @@
         const cell = (x0, x1, tx) => '<div class="a" style="left:' + x0 + 'pt;width:' + (x1 - x0) + 'pt;text-align:center;' + row + '">' + esc(tx) + '</div>';
         const tg = tag(r.date);
         if (tg) f += '<div class="a" style="left:27pt;width:19.5pt;text-align:right;' + row + '">' + tg + '</div>';
-        f += cell(47.9, 96.5, r.date.replace(/-/g, '.')) + cell(96.5, 132.8, hm(r.in)) + cell(132.8, 166.7, hm(r.out)) + cell(166.7, 218.9, fmtHrs(r.min));
+        f += cell(47.9, 96.5, r.date.replace(/-/g, '.')) + cell(96.5, 132.8, r.in === '--' ? '--' : hm(r.in)) + cell(132.8, 166.7, r.out === '--' ? '--' : hm(r.out));
+        if (r.g === 1) {
+          const gh = 2 * pitch, grow = 'top:' + top.toFixed(2) + 'pt;height:' + gh.toFixed(2) + 'pt;line-height:' + gh.toFixed(2) + 'pt;font-size:' + fs + 'pt;';
+          f += '<div class="a" style="left:167.5pt;width:9pt;text-align:center;font-weight:700;' + grow + '">N</div>';
+          f += '<svg style="position:absolute;left:177.5pt;top:' + (top + 1).toFixed(2) + 'pt;width:5pt;height:' + (gh - 2).toFixed(2) + 'pt" viewBox="0 0 10 100" preserveAspectRatio="none"><path d="M0.5 0.5 Q5 0.5 5 8 L5 42 Q5 50 9.5 50 Q5 50 5 58 L5 92 Q5 99.5 0.5 99.5" fill="none" stroke="#000" stroke-width="1" vector-effect="non-scaling-stroke"/></svg>';
+          f += '<div class="a" style="left:183pt;width:35.9pt;text-align:center;' + grow + '">' + esc(fmtHrs(r.min)) + '</div>';
+        } else if (r.g !== 2) f += cell(166.7, 218.9, fmtHrs(r.min));
       });
       /* (d) description once, with a brace spanning all the day rows */
       const dtxt = esc(wdesc || '');
@@ -1699,8 +1759,21 @@
       (el.dataset.t === 'h' ? S.monthCaps : S.monthDayCaps)[m] = 'none';
       view.capDirty = false; save(); render(); toast((el.dataset.t === 'h' ? 'OT පැය' : 'විවේක දින') + ' සීමාව ඉවත් කළා');
     },
+    nightother(el) {
+      const y = el.dataset.d; nightExitOnly = y; A.edit({ dataset: { d: y } });
+      if (document.getElementById('b_tout')) { tpTarget = 'tout'; tpStage = 'h'; tpRender(); }
+    },
+    nightout() {
+      const t = todayStr(), y = OT.addDays(t, -1), n = new Date(), v = pad(n.getHours()) + ':' + pad(n.getMinutes()), e = DB.entries[y];
+      if (!nightOpen(y)) return;
+      const prev = e.out; e.out = v;
+      const r = OT.calcDay(e, OT.dayTypeOf(y, H()), DB.settings, { cutoff: OT.cutoffFor(y, DB.settings), nextType: OT.dayTypeOf(t, H()) });
+      if (!r.valid) { e.out = prev; return toast('වේලාවන් නිවැරදි කරන්න – "වෙනත් වේලාවක්" භාවිතා කරන්න', true); }
+      save(); render(); toast('SAVED');
+    },
     quick(el) {
       if (needProfile()) return;
+      if (el.dataset.f === 'in' && !DB.entries[todayStr()] && nightOpen(OT.addDays(todayStr(), -1))) return toast('ඊයේ රාත්‍රී සේවයේ පිටවීම මුලින් සටහන් කරන්න', true);
       const t = todayStr(), n = new Date(), v = pad(n.getHours()) + ':' + pad(n.getMinutes());
       const e = DB.entries[t] || { status: 'worked', in: '', out: '' };
       e.status = 'worked'; e[el.dataset.f] = v;
@@ -1725,6 +1798,17 @@
           if (!r.valid) return toast('වේලාවන් නිවැරදි කරන්න', true);
         }
       }
+      { const pe1 = DB.entries[OT.addDays(draftDate, -1)]; if (draft.status === 'worked' && draft.in && pe1 && pe1.status === 'worked' && pe1.overnight && pe1.in && !pe1.out && !(DB.entries[draftDate] && DB.entries[draftDate].in)) return toast('ඊයේ රාත්‍රී සේවයේ පිටවීම මුලින් සටහන් කරන්න', true); }
+      { // exit-only on the next day of an open night shift -> belongs to that night shift
+        const dd0 = draftDate, py = OT.addDays(dd0, -1), pe = DB.entries[py], ce = DB.entries[dd0];
+        if (draft.status === 'worked' && !draft.in && draft.out && (!ce || !ce.in) && pe && pe.status === 'worked' && pe.overnight && pe.in && !pe.out) {
+          const keep = pe.out; pe.out = draft.out;
+          const rr = OT.calcDay(pe, OT.dayTypeOf(py, H()), DB.settings, { cutoff: OT.cutoffFor(py, DB.settings), nextType: OT.dayTypeOf(dd0, H()) });
+          if (!rr.valid) { pe.out = keep; return toast('වේලාවන් නිවැරදි කරන්න', true); }
+          if (ce) delete DB.entries[dd0];
+          save(); closeSheet(); render(); toast('ඊයේ රාත්‍රී සේවයේ පිටවීම ලෙස සුරැකිණි'); checkCapAlert(py.slice(0, 7)); return;
+        }
+      }
       const dd = draftDate, prevE = DB.entries[dd];
       lvGuard([dd], () => { DB.entries[dd] = draft; }, () => { if (prevE) DB.entries[dd] = prevE; else delete DB.entries[dd]; renderSheet(); }, () => { save(); closeSheet(); render(); toast('SAVED'); checkCapAlert(dd.slice(0, 7)); });
     },
@@ -1733,6 +1817,7 @@
     spmanual() { spPopup(true); },
     restorepick() { view.tab = 'settings'; view.st = 'app'; render(); const f = document.getElementById('restore'); if (f) f.click(); },
     gotounrec(el) { const d = el.dataset.d; view.month = d.slice(0, 7); view.tab = 'month'; view.ms = 'days'; render(); setTimeout(() => { const it = document.querySelector('.item[data-d="' + d + '"]'); if (it) { it.scrollIntoView({ behavior: 'smooth', block: 'center' }); it.style.outline = '3px solid #e8b53a'; setTimeout(() => { it.style.outline = ''; }, 2500); } }, 60); },
+    unrecnight(el) { const p = document.getElementById('unrec'); if (p) p.remove(); A.nightother(el); },
     unrecedit(el) { const p = document.getElementById('unrec'); if (p) p.remove(); openEditor(el.dataset.d); },
     unrecleave(el) { DB.entries[el.dataset.d] = { status: 'leave' }; save(); render(); A.claim(); },
     unrecoff() {
@@ -1740,12 +1825,13 @@
       un.filter((d) => OT.dayTypeOf(d, H()) !== 'weekday').forEach((d) => { DB.entries[d] = { status: 'off' }; });
       save(); render(); A.claim();
     },
+    incopen(el) { incPopup(el && el.dataset ? el.dataset.y : ''); },
     unreccancel() { const p = document.getElementById('unrec'); if (p) p.remove(); },
     claimgo() {
       const p = document.getElementById('spop'); if (p) p.remove();
       const sm = SUM();
-      const inc = sm.rows.filter((r) => r.res.kind === 'incomplete').length;
-      if (!confirmT((inc ? '⚠ අසම්පූර්ණ දින ' + inc + ' ක් ඇත (පැමිණීම හෝ පිටවීම නැත). ඒවා ගණනයට ඇතුළත් නොවේ.\n\n' : '') + monthLabel(view.month) + ' සඳහා හිමිකම තහවුරු කර SAVE කරන්නද?\nOT ' + dur(sm.payMin) + ' (' + money(sm.otAmount) + '), දීමනා දින ' + sm.allowDays + ' (' + money(sm.allowAmount) + ')')) return;
+      const incL = sm.rows.filter((r) => r.res.kind === 'incomplete').map((r) => dayNum(r.date)); const inc = incL.length;
+      if (!confirmT((inc ? '⚠ අසම්පූර්ණ දින ' + inc + ' ක් ඇත (' + incL.join(', ') + ') – පැමිණීම හෝ පිටවීම නැත. ඒවා ගණනයට ඇතුළත් නොවේ.\n\n' : '') + monthLabel(view.month) + ' සඳහා හිමිකම තහවුරු කර SAVE කරන්නද?\nOT ' + dur(sm.payMin) + ' (' + money(sm.otAmount) + '), දීමනා දින ' + sm.allowDays + ' (' + money(sm.allowAmount) + ')')) return;
       DB.claims[view.month] = snapshotFor(view.month, true); save(); toast('ඉල්ලීම සුරැකිණි'); view.tab = 'month'; view.ms = 'vch'; render();
     },
     voucher(el) {
